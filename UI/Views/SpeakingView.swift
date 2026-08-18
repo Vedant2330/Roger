@@ -8,9 +8,9 @@ struct SpeakingView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            // Header Indicator
+            // Header Indicator & Output Audio Visualizer
             HStack(spacing: 8) {
-                Image(systemName: "speaker.wave.2.fill")
+                Image(systemName: "speaker.wave.3.fill")
                     .font(.subheadline)
                     .foregroundStyle(.blue)
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Animated listening state view with live audio waveform metering and real-time transcript.
+/// Signature voice interaction surface for Roger with RMS-reactive mic badge, compact audio signal, and live transcript command.
 struct ListeningView: View {
     let transcript: String
     let audioLevel: Float
@@ -8,44 +8,74 @@ struct ListeningView: View {
     let onSubmitTranscript: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer()
+        let level = CGFloat(min(max(audioLevel, 0.0), 1.0))
 
-            // Animated Mic Indicator + Live Waveform
-            HStack(spacing: 8) {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.blue)
+        VStack(spacing: 8) {
+            Spacer(minLength: 2)
 
-                // 5-bar dynamic Float32 RMS audio waveform
-                HStack(spacing: 3.5) {
-                    ForEach(0..<5, id: \.self) { index in
-                        let multiplier = Float(index % 2 == 0 ? 1.0 : 0.65)
-                        let barHeight = max(5, CGFloat(audioLevel * multiplier * 24))
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color.blue.gradient)
-                            .frame(width: 3.5, height: barHeight)
-                            .animation(.easeOut(duration: 0.08), value: audioLevel)
-                    }
+            // Signature Central Mic System (RMS-Reactive Badge + Signal + Status)
+            VStack(spacing: 6) {
+                // 1. RMS-reactive Microphone Ring
+                ZStack {
+                    Circle()
+                        .stroke(Color.blue.opacity(0.18 + Double(level * 0.28)), lineWidth: 1.5)
+                        .frame(width: 44, height: 44)
+                        .scaleEffect(1.0 + (level * 0.14))
+
+                    Circle()
+                        .fill(Color.blue.opacity(0.10 + Double(level * 0.12)))
+                        .frame(width: 38, height: 38)
+                        .scaleEffect(1.0 + (level * 0.05))
+
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.blue)
+                        .scaleEffect(1.0 + (level * 0.04))
                 }
-                .frame(height: 24)
-            }
+                .animation(.easeOut(duration: 0.08), value: audioLevel)
 
-            // Live Transcript Display
-            if transcript.isEmpty {
-                Text("Listening… Say your request")
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("\"\(transcript)\"")
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .padding(.horizontal, 24)
-            }
+                // 2. Compact Audio Signal Visualization
+                AudioLevelIndicator(audioLevel: audioLevel, barCount: 7)
 
-            Spacer()
+                // 3. Listening State Pill Badge
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(Color.blue)
+                        .frame(width: 5, height: 5)
+                    Text("Listening")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.blue)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 2.5)
+                .background(Capsule().fill(Color.blue.opacity(0.1)))
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Roger listening")
+
+            Spacer(minLength: 2)
+
+            // 4. Live Voice Command / Transcript Display
+            VStack {
+                if transcript.isEmpty {
+                    Text("Say something...")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text(transcript)
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .padding(.horizontal, 12)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 28)
+            .padding(.horizontal, 16)
+            .animation(.easeInOut(duration: 0.15), value: transcript)
+
+            Spacer(minLength: 2)
 
             // Footer controls
             HStack {
@@ -57,6 +87,7 @@ struct ListeningView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
+                .accessibilityLabel("Type instead")
 
                 Spacer()
 
@@ -69,10 +100,11 @@ struct ListeningView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.blue)
+                    .accessibilityLabel("Done")
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 10)
+            .padding(.bottom, 8)
         }
     }
 }

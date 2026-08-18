@@ -1,15 +1,28 @@
 import SwiftUI
 import RogerCore
 
-/// The primary voice-first assistant surface for Roger with refined, non-redundant controls.
+/// The primary voice-first assistant surface for Roger with adaptive sizing and multi-layered depth.
 struct PanelContentView: View {
     @Bindable var appState: AppState
     let hermesService: HermesService
     let onDismiss: () -> Void
+    let onResize: (CGSize) -> Void
 
     @State private var speechManager = SpeechManager()
     @State private var speechOutputService = SpeechOutputService()
     @FocusState private var isInputFocused: Bool
+
+    // State-aware adaptive dimensions
+    private var currentDimensions: CGSize {
+        switch appState.viewState {
+        case .thinking, .working:
+            return CGSize(width: 420, height: 140)
+        case .listening, .idle, .error:
+            return CGSize(width: 440, height: 180)
+        case .speaking, .response:
+            return CGSize(width: 480, height: 240)
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -17,15 +30,32 @@ struct PanelContentView: View {
             Divider()
             mainContent
         }
-        .frame(width: 480, height: 220)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Material.ultraThinMaterial)
+        .background(Color(NSColor.windowBackgroundColor).opacity(0.80))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.18), Color.white.opacity(0.04)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+        )
         .onAppear {
             onPanelAppear()
+            onResize(currentDimensions)
+        }
+        .onChange(of: appState.viewState) { _, _ in
+            onResize(currentDimensions)
         }
         .onChange(of: appState.panelVisibility) { _, newVisibility in
             if newVisibility == .visible {
                 onPanelAppear()
+                onResize(currentDimensions)
             } else {
                 onPanelHide()
             }
@@ -39,14 +69,17 @@ struct PanelContentView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text("Roger")
-                .font(.system(size: 14, weight: .bold, design: .rounded))
-                .foregroundStyle(.primary)
+            HStack(spacing: 6) {
+                Text("Roger")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
 
-            Circle()
-                .fill(hermesService.isAvailable ? Color.green : Color.red)
-                .frame(width: 7, height: 7)
-                .accessibilityLabel(hermesService.isAvailable ? "Hermes connected" : "Hermes unavailable")
+                Circle()
+                    .fill(hermesService.isAvailable ? Color.green : Color.red)
+                    .frame(width: 6, height: 6)
+                    .accessibilityLabel(hermesService.isAvailable ? "Hermes connected" : "Hermes unavailable")
+            }
+            .padding(.leading, 64)
 
             Spacer()
 
@@ -58,7 +91,7 @@ struct PanelContentView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .controlSize(.small)
-            .frame(width: 120)
+            .frame(width: 110)
             .onChange(of: appState.mode) { _, newMode in
                 if newMode == .text {
                     speechManager.stopListeningImmediately()
@@ -84,8 +117,9 @@ struct PanelContentView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Toggle Voice Response")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.trailing, 14)
+        .padding(.vertical, 8)
+        .frame(height: 34)
     }
 
     // MARK: - Content Router

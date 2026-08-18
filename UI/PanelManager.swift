@@ -51,6 +51,30 @@ public final class PanelManager: NSObject, NSWindowDelegate {
         appState.hidePanel()
     }
 
+    public func updatePanelSize(_ size: CGSize) {
+        guard let panel else { return }
+        let currentFrame = panel.frame
+        if abs(currentFrame.width - size.width) < 0.5 && abs(currentFrame.height - size.height) < 0.5 {
+            return
+        }
+
+        let deltaW = size.width - currentFrame.width
+        let deltaH = size.height - currentFrame.height
+
+        let newFrame = NSRect(
+            x: currentFrame.origin.x - (deltaW / 2),
+            y: currentFrame.origin.y - deltaH,
+            width: size.width,
+            height: size.height
+        )
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            panel.animator().setFrame(newFrame, display: true)
+        }
+    }
+
     // MARK: - NSWindowDelegate
 
     public func windowShouldClose(_: NSWindow) -> Bool {
@@ -61,9 +85,10 @@ public final class PanelManager: NSObject, NSWindowDelegate {
     // MARK: - Private
 
     private func setupPanel() {
+        let initialSize = CGSize(width: 440, height: 180)
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 230),
-            styleMask: [.nonactivatingPanel, .titled, .closable, .utilityWindow, .fullSizeContentView],
+            contentRect: NSRect(origin: .zero, size: initialSize),
+            styleMask: [.nonactivatingPanel, .titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -85,7 +110,8 @@ public final class PanelManager: NSObject, NSWindowDelegate {
             rootView: PanelContentView(
                 appState: appState,
                 hermesService: hermesService,
-                onDismiss: { [weak self] in self?.hidePanel() }
+                onDismiss: { [weak self] in self?.hidePanel() },
+                onResize: { [weak self] newSize in self?.updatePanelSize(newSize) }
             )
         )
         hostingView.frame = panel.contentView!.bounds

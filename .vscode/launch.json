@@ -119,6 +119,26 @@
             "target": "RogerLiveTTSTest",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release RogerLiveTTSTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerTaskModelTest",
+            "target": "RogerTaskModelTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerTaskModelTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerTaskModelTest",
+            "target": "RogerTaskModelTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerTaskModelTest"
         }
     ]
 }

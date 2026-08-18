@@ -30,6 +30,10 @@ let package = Package(
         .executable(
             name: "RogerLiveTTSTest",
             targets: ["RogerLiveTTSTest"]
+        ),
+        .executable(
+            name: "RogerTaskModelTest",
+            targets: ["RogerTaskModelTest"]
         )
     ],
     targets: [
@@ -39,6 +43,8 @@ let package = Package(
             exclude: [
                 "README.md",
                 "ARCHITECTURE.md",
+                "ARCHITECTURE_CONVERSATIONAL_AGENT.md",
+                "ROGER_HERMES_CLI_EMPIRICAL_AUDIT.md",
                 "setup.sh",
                 "Resources/Info.plist",
                 "Roger",
@@ -65,6 +71,8 @@ let package = Package(
             exclude: [
                 "README.md",
                 "ARCHITECTURE.md",
+                "ARCHITECTURE_CONVERSATIONAL_AGENT.md",
+                "ROGER_HERMES_CLI_EMPIRICAL_AUDIT.md",
                 "setup.sh",
                 "Resources/Info.plist",
                 "Core",
@@ -83,7 +91,7 @@ let package = Package(
             name: "RogerTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift"],
+            exclude: ["VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift"],
             sources: [
                 "IntegrationTest.swift"
             ]
@@ -92,7 +100,7 @@ let package = Package(
             name: "RogerVoiceTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["IntegrationTest.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift"],
+            exclude: ["IntegrationTest.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift"],
             sources: [
                 "VoiceTests.swift"
             ]
@@ -101,7 +109,7 @@ let package = Package(
             name: "RogerCancellationTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift"],
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift"],
             sources: [
                 "CancellationTests.swift"
             ]
@@ -110,7 +118,7 @@ let package = Package(
             name: "RogerTTSTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "LiveElevenLabsTest.swift"],
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift"],
             sources: [
                 "SpeechOutputTests.swift"
             ]
@@ -119,9 +127,18 @@ let package = Package(
             name: "RogerLiveTTSTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift"],
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "TaskModelTests.swift"],
             sources: [
                 "LiveElevenLabsTest.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerTaskModelTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift"],
+            sources: [
+                "TaskModelTests.swift"
             ]
         )
     ]

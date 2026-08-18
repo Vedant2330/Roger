@@ -1,0 +1,124 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug Roger",
+            "target": "Roger",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Roger"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release Roger",
+            "target": "Roger",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Roger"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerTest",
+            "target": "RogerTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerTest",
+            "target": "RogerTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerVoiceTest",
+            "target": "RogerVoiceTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerVoiceTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerVoiceTest",
+            "target": "RogerVoiceTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerVoiceTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerCancellationTest",
+            "target": "RogerCancellationTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerCancellationTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerCancellationTest",
+            "target": "RogerCancellationTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerCancellationTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerTTSTest",
+            "target": "RogerTTSTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerTTSTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerTTSTest",
+            "target": "RogerTTSTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerTTSTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerLiveTTSTest",
+            "target": "RogerLiveTTSTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerLiveTTSTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerLiveTTSTest",
+            "target": "RogerLiveTTSTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerLiveTTSTest"
+        }
+    ]
+}

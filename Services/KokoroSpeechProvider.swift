@@ -7,6 +7,7 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
     public let name = "Kokoro"
 
     private let stateLock = NSLock()
+    private let ipcLock = NSLock()
     private var activeAudioPlayer: AVAudioPlayer?
     private var activeTempFileURL: URL?
     private var activeFinishCallback: (@Sendable () -> Void)?
@@ -28,12 +29,6 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
             return
         }
 
-        ensureWorkerRunning()
-
-        guard let stdin = workerStdin, let stdout = workerStdout else {
-            throw SpeechProviderError.networkError("Kokoro worker not available")
-        }
-
         let requestId = UUID().uuidString.lowercased()
         let request: [String: Any] = [
             "id": requestId,
@@ -48,9 +43,18 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
         }
         lineData.append(Data([0x0a])) // newline
 
-        stdin.fileHandleForWriting.write(lineData)
+        // IPC operations (ensuring worker running, sending request, reading response) must be serialized
+        let (status, payload) = try ipcLock.withLock { () -> (UInt8, Data) in
+            ensureWorkerRunning()
 
-        let (status, payload) = try readResponse(from: stdout, expectedRequestId: requestId)
+            guard let stdin = workerStdin, let stdout = workerStdout else {
+                throw SpeechProviderError.networkError("Kokoro worker not available")
+            }
+
+            stdin.fileHandleForWriting.write(lineData)
+
+            return try readResponse(from: stdout, expectedRequestId: requestId)
+        }
 
         guard status == 0 else {
             let errorMsg = String(data: payload, encoding: .utf8) ?? "Unknown error"
@@ -248,6 +252,29 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
 
     // MARK: - Response Reading
 
+    /// Reads exactly `count` bytes from the given FileHandle, looping across partial POSIX pipe reads.
+    private func readExact(count: Int, from handle: FileHandle) throws -> Data {
+        var buffer = Data()
+        buffer.reserveCapacity(count)
+
+        while buffer.count < count {
+            let needed = count - buffer.count
+            let chunk: Data?
+            if #available(macOS 10.15, *) {
+                chunk = try handle.read(upToCount: needed)
+            } else {
+                chunk = handle.readData(ofLength: needed)
+            }
+
+            guard let chunk, !chunk.isEmpty else {
+                throw SpeechProviderError.networkError("Kokoro worker pipe closed or EOF while reading \(count) bytes (read \(buffer.count) bytes)")
+            }
+            buffer.append(chunk)
+        }
+
+        return buffer
+    }
+
     /// Read a framed binary response from the worker's stdout, matching expected UUID.
     private func readResponse(from stdout: Pipe, expectedRequestId: String) throws -> (status: UInt8, payload: Data) {
         let handle = stdout.fileHandleForReading
@@ -259,43 +286,68 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
             expectedUUIDBytes = Data(repeating: 0, count: 16)
         }
 
-        while true {
-            // Read header: 4 (magic) + 16 (uuid) + 1 (status) = 21 bytes
-            guard let headerData = handle.readData(ofLength: 21) as Data?, headerData.count == 21 else {
-                throw SpeechProviderError.networkError("Kokoro worker closed connection")
+        var attempts = 0
+        let maxStaleAttempts = 5
+
+        while attempts < maxStaleAttempts {
+            attempts += 1
+
+            // 1. Read exact 21 header bytes: 4 (magic) + 16 (uuid) + 1 (status)
+            let headerData: Data
+            do {
+                headerData = try readExact(count: 21, from: handle)
+            } catch {
+                print("[TTS] Kokoro worker pipe read error: \(error.localizedDescription)")
+                terminateWorker()
+                throw error
             }
 
-            // Verify magic bytes
+            // 2. Verify magic bytes
             guard headerData.prefix(4) == Data("ROGR".utf8) else {
+                print("[TTS] Kokoro worker returned invalid header. Magic mismatch: expected 'ROGR'")
+                terminateWorker()
                 throw SpeechProviderError.networkError("Kokoro worker returned invalid header")
             }
 
             let responseUUID = headerData.subdata(in: 4..<20)
             let status = headerData[20]
 
-            guard let lenData = handle.readData(ofLength: 4) as Data?, lenData.count == 4 else {
-                throw SpeechProviderError.networkError("Kokoro worker closed while reading payload length")
+            // 3. Read exact 4 payload length bytes
+            let lenData: Data
+            do {
+                lenData = try readExact(count: 4, from: handle)
+            } catch {
+                print("[TTS] Kokoro worker payload length read error: \(error.localizedDescription)")
+                terminateWorker()
+                throw error
             }
 
             let payloadLength = Int(lenData.withUnsafeBytes { $0.load(as: UInt32.self).bigEndian })
 
+            // 4. Read exact payload bytes
             let payload: Data
             if payloadLength > 0 {
-                guard let data = handle.readData(ofLength: payloadLength) as Data?, data.count == payloadLength else {
-                    throw SpeechProviderError.networkError("Kokoro worker returned incomplete payload")
+                do {
+                    payload = try readExact(count: payloadLength, from: handle)
+                } catch {
+                    print("[TTS] Kokoro worker payload data read error: \(error.localizedDescription)")
+                    terminateWorker()
+                    throw error
                 }
-                payload = data
             } else {
                 payload = Data()
             }
 
-            // If UUID matches, return this response
+            // 5. If UUID matches, return this response
             if responseUUID == expectedUUIDBytes {
                 return (status, payload)
             } else {
                 print("[TTS] Kokoro worker: discarding response for stale UUID \(responseUUID.map { String(format: "%02x", $0) }.joined())")
             }
         }
+
+        terminateWorker()
+        throw SpeechProviderError.networkError("Kokoro worker: exceeded maximum stale response attempts")
     }
 
     // MARK: - Path Resolution

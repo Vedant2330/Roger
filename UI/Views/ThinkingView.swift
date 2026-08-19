@@ -67,8 +67,19 @@ struct ThinkingView: View {
             }
 
             // Status Title & Live Elapsed Duration Timer
+            let statusTitle: String = {
+                if let state = snapshot?.state {
+                    switch state {
+                    case .working: return "Working on it…"
+                    case .waitingForConfirmation, .waitingForClarification, .waitingForPermission: return "Waiting for confirmation…"
+                    default: return "Thinking…"
+                    }
+                }
+                return "Thinking…"
+            }()
+
             HStack(spacing: 6) {
-                Text("Working on it…")
+                Text(statusTitle)
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
 

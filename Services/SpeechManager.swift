@@ -269,7 +269,7 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
         stopListeningImmediately()
 
         if !selectedTranscript.isEmpty {
-            print("\(tag) submitting Hermes request")
+            print("\(tag) submitting recognized input to conversation engine")
             callback?(selectedTranscript)
         }
     }

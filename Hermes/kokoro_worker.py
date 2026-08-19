@@ -19,6 +19,16 @@ Protocol:
 
 import os
 import sys
+
+# Save real stdout file descriptor (fd 1) to a private descriptor for binary IPC communication ONLY
+ipc_stdout_fd = os.dup(1)
+ipc_stdout = os.fdopen(ipc_stdout_fd, "wb")
+
+# Redirect OS file descriptor 1 to file descriptor 2 (stderr) at system call level FIRST
+# BEFORE any libraries are loaded, ensuring no C/C++ or library output ever hits descriptor 1.
+os.dup2(2, 1)
+sys.stdout = sys.stderr
+
 import json
 import struct
 import io
@@ -26,9 +36,11 @@ import time
 import traceback
 import warnings
 
-# Suppress noisy warnings
-warnings.filterwarnings("ignore", category=UserWarning)
-warnings.filterwarnings("ignore", category=FutureWarning)
+# Suppress library output verbosity
+os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
+os.environ["TRANSFORMERS_VERBOSITY"] = "error"
+os.environ["PYTHONWARNINGS"] = "ignore"
+warnings.filterwarnings("ignore")
 
 def main():
     # Set up espeak-ng
@@ -71,26 +83,26 @@ def main():
         return buf.getvalue()
 
     def send_response(req_id, status, payload):
-        """Send a framed response to stdout."""
+        """Send a framed response to IPC stdout."""
         try:
             req_uuid = bytes.fromhex(req_id.replace("-", ""))
         except (ValueError, AttributeError):
             req_uuid = b"\x00" * 16
 
         header = b"ROGR" + req_uuid + struct.pack(">B", status)
-        sys.stdout.buffer.write(header)
+        ipc_stdout.write(header)
 
         if status == 0:
             payload_bytes = payload if isinstance(payload, bytes) else b""
-            sys.stdout.buffer.write(struct.pack(">I", len(payload_bytes)))
-            sys.stdout.buffer.write(payload_bytes)
+            ipc_stdout.write(struct.pack(">I", len(payload_bytes)))
+            ipc_stdout.write(payload_bytes)
         else:
             msg = payload if isinstance(payload, str) else str(payload)
             msg_bytes = msg.encode("utf-8")
-            sys.stdout.buffer.write(struct.pack(">I", len(msg_bytes)))
-            sys.stdout.buffer.write(msg_bytes)
+            ipc_stdout.write(struct.pack(">I", len(msg_bytes)))
+            ipc_stdout.write(msg_bytes)
 
-        sys.stdout.buffer.flush()
+        ipc_stdout.flush()
 
     # Main loop
     for line in sys.stdin:

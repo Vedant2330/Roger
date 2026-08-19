@@ -477,7 +477,10 @@ struct TaskManagerTestRunner {
         let manager = TaskManager(hermesService: hermes)
 
         await manager.startTask(request: "Task")
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        for _ in 0..<20 {
+            if manager.activeSnapshot?.state == .completed { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
 
         let state1 = manager.activeSnapshot?.state
         assert(state1 == .completed, "Completed state")
@@ -535,7 +538,10 @@ struct TaskManagerTestRunner {
         let manager = TaskManager(hermesService: hermes)
 
         let snapshot = await manager.startTask(request: "Background Task")
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        for _ in 0..<20 {
+            if manager.activeSnapshot?.state == .completed { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
 
         let activeSnap = manager.activeSnapshot
         assert(activeSnap != nil, "Snapshot accessible independently")

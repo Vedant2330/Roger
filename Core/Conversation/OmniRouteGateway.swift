@@ -5,10 +5,14 @@ import Foundation
 public struct TurnHistoryItem: Codable, Equatable, Sendable {
     public let role: String
     public let text: String
+    public let timestamp: Date
+    public let generationID: UUID?
 
-    public init(role: String, text: String) {
+    public init(role: String, text: String, timestamp: Date = Date(), generationID: UUID? = nil) {
         self.role = role
         self.text = text
+        self.timestamp = timestamp
+        self.generationID = generationID
     }
 }
 
@@ -60,6 +64,7 @@ public struct ConversationRequest: Equatable, Sendable {
     public let activeTaskSummary: ActiveTaskSummary?
     public let pendingInteractionState: PendingInteractionState?
     public let availableCapabilities: [CapabilityDescription]
+    public let availableReferents: [ReferentSummary]
     public let policyConstraints: SecurityConstraints
 
     public init(
@@ -70,6 +75,7 @@ public struct ConversationRequest: Equatable, Sendable {
         activeTaskSummary: ActiveTaskSummary? = nil,
         pendingInteractionState: PendingInteractionState? = nil,
         availableCapabilities: [CapabilityDescription] = [],
+        availableReferents: [ReferentSummary] = [],
         policyConstraints: SecurityConstraints = SecurityConstraints()
     ) {
         self.conversationID = conversationID
@@ -79,6 +85,7 @@ public struct ConversationRequest: Equatable, Sendable {
         self.activeTaskSummary = activeTaskSummary
         self.pendingInteractionState = pendingInteractionState
         self.availableCapabilities = availableCapabilities
+        self.availableReferents = availableReferents
         self.policyConstraints = policyConstraints
     }
 }
@@ -260,14 +267,25 @@ public final class DefaultOmniRouteGateway: OmniRouteGateway, @unchecked Sendabl
         5. NEVER generate taskID, sessionID, generationID, process handles, or shell commands.
         """
 
+        var messagesList: [[String: String]] = [
+            ["role": "system", "content": systemPrompt]
+        ]
+        for turn in request.dialogHistory {
+            messagesList.append(["role": turn.role, "content": turn.text])
+        }
+
+        var currentUserInput = request.userInput
+        if !request.availableReferents.isEmpty {
+            let referentsText = request.availableReferents.map { "\($0.displayName) (\($0.type.rawValue))" }.joined(separator: ", ")
+            currentUserInput += "\n[Available referents: \(referentsText)]"
+        }
+        messagesList.append(["role": "user", "content": currentUserInput])
+
         let payload: [String: Any] = [
             "model": modelName,
             "stream": false,
             "response_format": ["type": "json_object"],
-            "messages": [
-                ["role": "system", "content": systemPrompt],
-                ["role": "user", "content": request.userInput]
-            ],
+            "messages": messagesList,
             "temperature": 0.1
         ]
 

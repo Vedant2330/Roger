@@ -11,8 +11,13 @@ public struct ConversationResponse: Equatable, Sendable {
         case noAction
     }
 
+    /// Primary structured Roger output.
+    public let rogerResponse: RogerResponse
+
     /// First-person natural text response to be spoken or presented (e.g. "On it, sir. I'm working on that now.").
-    public let text: String
+    public var text: String {
+        rogerResponse.displayText
+    }
 
     /// Classified intent of the user turn.
     public let intent: ConversationIntent
@@ -24,14 +29,29 @@ public struct ConversationResponse: Equatable, Sendable {
     public let snapshot: TaskSnapshot?
 
     public init(
+        rogerResponse: RogerResponse,
+        intent: ConversationIntent,
+        action: Action,
+        snapshot: TaskSnapshot? = nil
+    ) {
+        self.rogerResponse = rogerResponse
+        self.intent = intent
+        self.action = action
+        self.snapshot = snapshot
+    }
+
+    public init(
         text: String,
         intent: ConversationIntent,
         action: Action,
         snapshot: TaskSnapshot? = nil
     ) {
-        self.text = text
-        self.intent = intent
-        self.action = action
-        self.snapshot = snapshot
+        let resp = RogerResponse(
+            spokenText: text,
+            displayText: text,
+            responseType: .conversational,
+            followUpContext: snapshot
+        )
+        self.init(rogerResponse: resp, intent: intent, action: action, snapshot: snapshot)
     }
 }

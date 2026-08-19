@@ -355,36 +355,55 @@ struct PanelContentView: View {
     private func setupTaskManagerObserver() {
         taskManager.onEvent = { event in
             Task { @MainActor in
+                let snap = self.taskManager.activeSnapshot
                 switch event {
                 case .completedWithWarning(_, let warning, let resultText):
-                    self.appState.responseText = resultText
-                    if self.appState.voiceOutputEnabled {
-                        self.speakResponse("I completed the action, sir, but the clarification timed out.")
-                    } else {
-                        self.appState.viewState = .response(text: resultText)
+                    let rogerResp = ResponseComposer.compose(input: .taskCompletedWithWarning(warning: warning, resultText: resultText, snapshot: snap))
+                    self.appState.responseText = rogerResp.displayText
+                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
+                        self.speakResponse(rogerResp.spokenText)
+                    } else if rogerResp.shouldDisplay {
+                        self.appState.viewState = .response(text: rogerResp.displayText)
                     }
 
                 case .completed(_, let resultText):
-                    self.appState.responseText = resultText
-                    if self.appState.voiceOutputEnabled {
-                        self.speakResponse("Done, sir. \(resultText)")
-                    } else {
-                        self.appState.viewState = .response(text: resultText)
+                    let rogerResp = ResponseComposer.compose(input: .taskCompleted(resultText: resultText, snapshot: snap))
+                    self.appState.responseText = rogerResp.displayText
+                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
+                        self.speakResponse(rogerResp.spokenText)
+                    } else if rogerResp.shouldDisplay {
+                        self.appState.viewState = .response(text: rogerResp.displayText)
                     }
 
                 case .failed(_, let errorText):
-                    self.appState.errorMessage = errorText
-                    if self.appState.voiceOutputEnabled {
-                        self.speakResponse("I ran into a problem, sir.")
-                    } else {
-                        self.appState.viewState = .error(message: errorText)
+                    let rogerResp = ResponseComposer.compose(input: .taskFailed(errorText: errorText, snapshot: snap))
+                    self.appState.errorMessage = rogerResp.displayText
+                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
+                        self.speakResponse(rogerResp.spokenText)
+                    } else if rogerResp.shouldDisplay {
+                        self.appState.viewState = .error(message: rogerResp.displayText)
                     }
 
-                case .clarificationRequested(_, let prompt), .confirmationRequested(_, let prompt):
-                    self.appState.responseText = prompt
-                    self.appState.viewState = .response(text: prompt)
-                    if self.appState.voiceOutputEnabled {
-                        self.speakResponse(prompt) {
+                case .clarificationRequested(_, let prompt):
+                    let rogerResp = ResponseComposer.compose(input: .clarificationPrompt(prompt: prompt, snapshot: snap))
+                    self.appState.responseText = rogerResp.displayText
+                    self.appState.viewState = .response(text: rogerResp.displayText)
+                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
+                        self.speakResponse(rogerResp.spokenText) {
+                            Task { @MainActor in
+                                if self.appState.mode == .voice {
+                                    self.startVoiceListening()
+                                }
+                            }
+                        }
+                    }
+
+                case .confirmationRequested(_, let prompt):
+                    let rogerResp = ResponseComposer.compose(input: .confirmationPrompt(prompt: prompt, snapshot: snap))
+                    self.appState.responseText = rogerResp.displayText
+                    self.appState.viewState = .response(text: rogerResp.displayText)
+                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
+                        self.speakResponse(rogerResp.spokenText) {
                             Task { @MainActor in
                                 if self.appState.mode == .voice {
                                     self.startVoiceListening()
@@ -394,9 +413,10 @@ struct PanelContentView: View {
                     }
 
                 case .permissionRequired(_, let desc):
-                    self.appState.viewState = .error(message: "Permission needed: \(desc)")
-                    if self.appState.voiceOutputEnabled {
-                        self.speakResponse("I'm waiting for permission to access that location, sir.")
+                    let rogerResp = ResponseComposer.compose(input: .permissionRequired(description: desc, snapshot: snap))
+                    self.appState.viewState = .error(message: rogerResp.displayText)
+                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
+                        self.speakResponse(rogerResp.spokenText)
                     }
 
                 default:
@@ -511,10 +531,15 @@ struct PanelContentView: View {
         appState.errorMessage = nil
 
         Task {
-            let response = await conversationController.handleUserInput(query)
+            let convResponse = await conversationController.handleUserInput(query)
+            let rogerResp = convResponse.rogerResponse
 
-            if appState.voiceOutputEnabled && !response.text.isEmpty {
-                speakResponse(response.text)
+            if rogerResp.shouldDisplay {
+                appState.responseText = rogerResp.displayText
+            }
+
+            if appState.voiceOutputEnabled && rogerResp.shouldSpeak && !rogerResp.spokenText.isEmpty {
+                speakResponse(rogerResp.spokenText)
             }
         }
     }

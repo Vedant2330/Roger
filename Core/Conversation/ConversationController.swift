@@ -7,6 +7,9 @@ public final class ConversationController {
     /// Associated TaskManager instance owning active task lifecycle.
     public let taskManager: TaskManager
 
+    /// MainActor-isolated context provider for short-term history & referent resolution.
+    public let contextManager: ContextManager
+
     /// Turn ownership and intent resolution engine.
     public let conversationalEngine: ConversationalEngine
 
@@ -16,38 +19,56 @@ public final class ConversationController {
     public init(
         taskManager: TaskManager,
         conversationalEngine: ConversationalEngine? = nil,
-        omniRouteGateway: OmniRouteGateway? = nil
+        omniRouteGateway: OmniRouteGateway? = nil,
+        contextManager: ContextManager? = nil
     ) {
         self.taskManager = taskManager
         let gateway = omniRouteGateway ?? DefaultOmniRouteGateway()
         self.omniRouteGateway = gateway
         self.conversationalEngine = conversationalEngine ?? ConversationalEngine(omniRouteGateway: gateway)
+        self.contextManager = contextManager ?? ContextManager()
     }
 
     /// Handles a raw user text turn by resolving turn ownership and returning a conversational response.
     @discardableResult
     public func handleUserInput(_ text: String, generationID: UUID? = nil) async -> ConversationResponse {
+        let genID = generationID ?? UUID()
+        contextManager.recordUserTurn(text, generationID: genID)
+        let contextSnapshot = contextManager.getSnapshot(activeSnapshot: taskManager.activeSnapshot)
+
         let outcome = await conversationalEngine.resolveTurn(
             input: text,
             activeSnapshot: taskManager.activeSnapshot,
+            contextSnapshot: contextSnapshot,
             gateway: omniRouteGateway,
-            generationID: generationID ?? UUID()
+            generationID: genID
         )
 
+        let response: ConversationResponse
         switch outcome {
         case .cancellation:
             if let snapshot = taskManager.activeSnapshot, snapshot.state.isActive {
+                let cancelledID = snapshot.taskID
                 await taskManager.cancelActiveTask()
+                contextManager.recordCancelledTask(taskID: cancelledID)
                 let finalSnap = taskManager.activeSnapshot
-                return ConversationResponse(
-                    text: "Stopping now, sir.",
+                let rogerResp = ResponseComposer.compose(
+                    input: .taskCancelled(snapshot: finalSnap),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
                     intent: .cancelTask,
                     action: .taskCancelled,
                     snapshot: finalSnap
                 )
             } else {
-                return ConversationResponse(
-                    text: "There's nothing running right now, sir.",
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "There's nothing running right now, sir.", snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
                     intent: .cancelTask,
                     action: .noAction,
                     snapshot: taskManager.activeSnapshot
@@ -56,9 +77,12 @@ public final class ConversationController {
 
         case .statusResponse:
             let snapshot = taskManager.activeSnapshot
-            let textResponse = generateStatusResponse(from: snapshot)
-            return ConversationResponse(
-                text: textResponse,
+            let rogerResp = ResponseComposer.compose(
+                input: .status(snapshot: snapshot),
+                generationID: genID
+            )
+            response = ConversationResponse(
+                rogerResponse: rogerResp,
                 intent: .statusQuery,
                 action: .statusAnswered,
                 snapshot: snapshot
@@ -66,15 +90,23 @@ public final class ConversationController {
 
         case .continuation:
             if let snapshot = taskManager.activeSnapshot, snapshot.state == .working {
-                return ConversationResponse(
-                    text: "I'm already working on it, sir.",
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "I'm already working on it, sir.", snapshot: snapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
                     intent: .continueTask,
                     action: .continueHandled,
                     snapshot: snapshot
                 )
             } else {
-                return ConversationResponse(
-                    text: "There's nothing to continue right now, sir.",
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "There's nothing to continue right now, sir.", snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
                     intent: .continueTask,
                     action: .noAction,
                     snapshot: taskManager.activeSnapshot
@@ -83,8 +115,12 @@ public final class ConversationController {
 
         case .clarificationAnswer(let answerText):
             let resumedSnapshot = await taskManager.resumeActiveTask(with: answerText)
-            return ConversationResponse(
-                text: "Got it, sir. Resuming now.",
+            let rogerResp = ResponseComposer.compose(
+                input: .generalConversation(text: "Got it, sir. Resuming now.", snapshot: resumedSnapshot),
+                generationID: genID
+            )
+            response = ConversationResponse(
+                rogerResponse: rogerResp,
                 intent: .continueTask,
                 action: .continueHandled,
                 snapshot: resumedSnapshot
@@ -93,17 +129,28 @@ public final class ConversationController {
         case .confirmationAnswer(let approved):
             if approved {
                 let resumedSnapshot = await taskManager.resumeActiveTask(with: "Yes, go ahead.")
-                return ConversationResponse(
-                    text: "Got it, sir. Proceeding.",
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "Got it, sir. Proceeding.", snapshot: resumedSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
                     intent: .continueTask,
                     action: .continueHandled,
                     snapshot: resumedSnapshot
                 )
             } else {
+                if let snapshot = taskManager.activeSnapshot {
+                    contextManager.recordCancelledTask(taskID: snapshot.taskID)
+                }
                 await taskManager.cancelActiveTask()
                 let finalSnap = taskManager.activeSnapshot
-                return ConversationResponse(
-                    text: "Understood, sir. Cancelling that action.",
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "Understood, sir. Cancelling that action.", snapshot: finalSnap),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
                     intent: .cancelTask,
                     action: .taskCancelled,
                     snapshot: finalSnap
@@ -111,8 +158,12 @@ public final class ConversationController {
             }
 
         case .confirmationAmbiguous:
-            return ConversationResponse(
-                text: "I need a clear yes or no, sir. Should I proceed?",
+            let rogerResp = ResponseComposer.compose(
+                input: .confirmationPrompt(prompt: "I need a clear yes or no, sir. Should I proceed?", snapshot: taskManager.activeSnapshot),
+                generationID: genID
+            )
+            response = ConversationResponse(
+                rogerResponse: rogerResp,
                 intent: .continueTask,
                 action: .continueHandled,
                 snapshot: taskManager.activeSnapshot
@@ -121,16 +172,27 @@ public final class ConversationController {
         case .permissionAnswer(let retry):
             if retry {
                 let resumedSnapshot = await taskManager.resumeActiveTask(with: "Retry permission")
-                return ConversationResponse(
-                    text: "Retrying permission now, sir.",
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "Retrying permission now, sir.", snapshot: resumedSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
                     intent: .continueTask,
                     action: .continueHandled,
                     snapshot: resumedSnapshot
                 )
             } else {
+                if let snapshot = taskManager.activeSnapshot {
+                    contextManager.recordCancelledTask(taskID: snapshot.taskID)
+                }
                 await taskManager.cancelActiveTask()
-                return ConversationResponse(
-                    text: "Understood, sir. Cancelling that action.",
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "Understood, sir. Cancelling that action.", snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
                     intent: .cancelTask,
                     action: .taskCancelled,
                     snapshot: taskManager.activeSnapshot
@@ -138,84 +200,223 @@ public final class ConversationController {
             }
 
         case .socialAcknowledgement(let text):
-            let responseText = generateSocialResponse(for: text)
-            return ConversationResponse(
-                text: responseText,
+            let rogerResp = ResponseComposer.compose(
+                input: .socialAcknowledgement(userText: text, snapshot: taskManager.activeSnapshot),
+                generationID: genID
+            )
+            response = ConversationResponse(
+                rogerResponse: rogerResp,
                 intent: .unknown,
                 action: .noAction,
                 snapshot: taskManager.activeSnapshot
             )
 
-        case .contextualFollowUp:
-            return ConversationResponse(
-                text: "I understand you're referring to that, sir, but contextual referent resolution is not enabled yet.",
-                intent: .unknown,
-                action: .noAction,
-                snapshot: taskManager.activeSnapshot
-            )
+        case .contextualFollowUp(let rawInput):
+            let res = contextManager.resolveReferent(pronounOrQuery: rawInput, activeTaskID: taskManager.activeSnapshot?.taskID)
+            switch res {
+            case .ambiguous(let candidates):
+                let replyText = "Did you mean \(candidates[0].displayName) or \(candidates[1].displayName), sir?"
+                let rogerResp = ResponseComposer.compose(
+                    input: .contextualClarification(prompt: replyText, snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
+                    intent: .unknown,
+                    action: .noAction,
+                    snapshot: taskManager.activeSnapshot
+                )
+            case .resolved(let referent):
+                let context = PolicyContext(resolvedTarget: referent.displayName, userPrompt: rawInput)
+                let policyDecision = ActionPolicy.evaluateGoal(rawInput, context: context)
+                switch policyDecision {
+                case .allow:
+                    let goalText = "\(rawInput) \(referent.displayName)"
+                    let snapshot = await taskManager.startTask(request: goalText, generationID: genID)
+                    let rogerResp = ResponseComposer.compose(
+                        input: .taskStarted(request: goalText, snapshot: snapshot),
+                        generationID: genID
+                    )
+                    response = ConversationResponse(
+                        rogerResponse: rogerResp,
+                        intent: .startTask(query: goalText),
+                        action: .taskStarted(taskID: snapshot.taskID),
+                        snapshot: snapshot
+                    )
+                case .confirm(_, let prompt):
+                    let goalText = "\(rawInput) \(referent.displayName)"
+                    let snapshot = await taskManager.requestConfirmation(request: goalText, prompt: prompt, generationID: genID)
+                    let rogerResp = ResponseComposer.compose(
+                        input: .confirmationPrompt(prompt: prompt, snapshot: snapshot),
+                        generationID: genID
+                    )
+                    response = ConversationResponse(
+                        rogerResponse: rogerResp,
+                        intent: .continueTask,
+                        action: .continueHandled,
+                        snapshot: snapshot
+                    )
+                case .deny:
+                    let rogerResp = ResponseComposer.compose(
+                        input: .error(message: "I can't safely do that, sir.", snapshot: taskManager.activeSnapshot),
+                        generationID: genID
+                    )
+                    response = ConversationResponse(
+                        rogerResponse: rogerResp,
+                        intent: .unknown,
+                        action: .noAction,
+                        snapshot: taskManager.activeSnapshot
+                    )
+                }
+            case .unresolved:
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "I couldn't find what you're referring to, sir.", snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
+                    intent: .unknown,
+                    action: .noAction,
+                    snapshot: taskManager.activeSnapshot
+                )
+            }
 
-        case .computerAction:
-            return ConversationResponse(
-                text: "Direct computer action will be available soon, sir.",
-                intent: .unknown,
-                action: .noAction,
-                snapshot: taskManager.activeSnapshot
-            )
+        case .computerAction(let rawInput):
+            let policyDecision = ActionPolicy.evaluateGoal(rawInput, context: PolicyContext(userPrompt: rawInput))
+            if case .deny = policyDecision {
+                let rogerResp = ResponseComposer.compose(
+                    input: .error(message: "I can't safely do that, sir.", snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
+                    intent: .unknown,
+                    action: .noAction,
+                    snapshot: taskManager.activeSnapshot
+                )
+            } else {
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "Direct computer action will be available soon, sir.", snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
+                    intent: .unknown,
+                    action: .noAction,
+                    snapshot: taskManager.activeSnapshot
+                )
+            }
 
         case .visualQuery:
-            return ConversationResponse(
-                text: "Visual inspection will be available soon, sir.",
+            let rogerResp = ResponseComposer.compose(
+                input: .generalConversation(text: "Visual inspection will be available soon, sir.", snapshot: taskManager.activeSnapshot),
+                generationID: genID
+            )
+            response = ConversationResponse(
+                rogerResponse: rogerResp,
                 intent: .unknown,
                 action: .noAction,
                 snapshot: taskManager.activeSnapshot
             )
 
         case .newTask(let request):
-            let ackText = generateAcknowledgement(for: request)
-            let snapshot = await taskManager.startTask(request: request, generationID: generationID)
-            return ConversationResponse(
-                text: ackText,
-                intent: .startTask(query: request),
-                action: .taskStarted(taskID: snapshot.taskID),
-                snapshot: snapshot
-            )
+            let context = PolicyContext(userPrompt: text)
+            let policyDecision = ActionPolicy.evaluate(proposal: .taskExecution(goal: request), context: context)
+            switch policyDecision {
+            case .allow:
+                let snapshot = await taskManager.startTask(request: request, generationID: genID)
+                contextManager.extractAndRegisterReferents(from: request, taskID: snapshot.taskID)
+                let rogerResp = ResponseComposer.compose(
+                    input: .taskStarted(request: request, snapshot: snapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
+                    intent: .startTask(query: request),
+                    action: .taskStarted(taskID: snapshot.taskID),
+                    snapshot: snapshot
+                )
+            case .confirm(_, let prompt):
+                let snapshot = await taskManager.requestConfirmation(request: request, prompt: prompt, generationID: genID)
+                let rogerResp = ResponseComposer.compose(
+                    input: .confirmationPrompt(prompt: prompt, snapshot: snapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
+                    intent: .continueTask,
+                    action: .continueHandled,
+                    snapshot: snapshot
+                )
+            case .deny:
+                let rogerResp = ResponseComposer.compose(
+                    input: .error(message: "I can't safely do that, sir.", snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
+                response = ConversationResponse(
+                    rogerResponse: rogerResp,
+                    intent: .unknown,
+                    action: .noAction,
+                    snapshot: taskManager.activeSnapshot
+                )
+            }
 
         case .generalConversation:
-            return ConversationResponse(
-                text: "I can help you with desktop actions and autonomous tasks, sir.",
+            let rogerResp = ResponseComposer.compose(
+                input: .generalConversation(text: "I can help you with desktop actions and autonomous tasks, sir.", snapshot: taskManager.activeSnapshot),
+                generationID: genID
+            )
+            response = ConversationResponse(
+                rogerResponse: rogerResp,
                 intent: .unknown,
                 action: .noAction,
                 snapshot: taskManager.activeSnapshot
             )
 
         case .omniRouteDecision(let decision):
-            return await handleOmniRouteDecision(decision, generationID: generationID)
+            response = await handleOmniRouteDecision(decision, rawUserInput: text, generationID: genID)
 
         case .omniRouteFallback:
-            return ConversationResponse(
-                text: "I couldn't reach my conversational engine right now, sir, but safety controls remain active.",
+            let rogerResp = ResponseComposer.compose(
+                input: .degradedService(errorReason: "Unreachable", snapshot: taskManager.activeSnapshot),
+                generationID: genID
+            )
+            response = ConversationResponse(
+                rogerResponse: rogerResp,
                 intent: .unknown,
                 action: .noAction,
                 snapshot: taskManager.activeSnapshot
             )
 
         case .unknown:
-            return ConversationResponse(
-                text: "I'm not working on anything right now, sir.",
+            let rogerResp = ResponseComposer.compose(
+                input: .generalConversation(text: "I'm not working on anything right now, sir.", snapshot: taskManager.activeSnapshot),
+                generationID: genID
+            )
+            response = ConversationResponse(
+                rogerResponse: rogerResp,
                 intent: .unknown,
                 action: .noAction,
                 snapshot: taskManager.activeSnapshot
             )
         }
+
+        contextManager.recordAssistantTurn(response.text, generationID: genID)
+        return response
     }
 
     // MARK: - G.2 Core Execution Boundary Handler
 
-    private func handleOmniRouteDecision(_ decision: ConversationDecision, generationID: UUID? = nil) async -> ConversationResponse {
+    private func handleOmniRouteDecision(_ decision: ConversationDecision, rawUserInput: String = "", generationID: UUID? = nil) async -> ConversationResponse {
+        let genID = generationID ?? UUID()
         // Validate confidence bounds
         guard decision.confidence >= 0.0 && decision.confidence <= 1.0 else {
+            let rogerResp = ResponseComposer.compose(
+                input: .degradedService(errorReason: "Low confidence", snapshot: taskManager.activeSnapshot),
+                generationID: genID
+            )
             return ConversationResponse(
-                text: "I couldn't reach my conversational engine right now, sir, but safety controls remain active.",
+                rogerResponse: rogerResp,
                 intent: .unknown,
                 action: .noAction,
                 snapshot: taskManager.activeSnapshot
@@ -226,8 +427,12 @@ public final class ConversationController {
         case .socialDialogue, .generalKnowledge, .ambiguousQuery:
             // Case A: Conversational Dialogue / Knowledge QA (Zero Hermes tasks!)
             let replyText = decision.conversationalResponse ?? "I'm operating at peak performance, sir. How can I help you today?"
+            let rogerResp = ResponseComposer.compose(
+                input: .generalConversation(text: replyText, snapshot: taskManager.activeSnapshot),
+                generationID: genID
+            )
             return ConversationResponse(
-                text: replyText,
+                rogerResponse: rogerResp,
                 intent: .unknown,
                 action: .noAction,
                 snapshot: taskManager.activeSnapshot
@@ -238,27 +443,67 @@ public final class ConversationController {
             if let proposedAction = decision.proposedAction, case .taskExecution(let goal) = proposedAction {
                 if let active = taskManager.activeSnapshot, active.state.isActive {
                     // Active task already working -> Reject concurrent task start
+                    let rogerResp = ResponseComposer.compose(
+                        input: .generalConversation(text: "I'm already working on a task, sir.", snapshot: taskManager.activeSnapshot),
+                        generationID: genID
+                    )
                     return ConversationResponse(
-                        text: "I'm already working on a task, sir.",
+                        rogerResponse: rogerResp,
                         intent: .unknown,
                         action: .noAction,
                         snapshot: taskManager.activeSnapshot
                     )
                 } else {
-                    // Start new task through TaskManager (TaskManager authoritatively generates taskID)
-                    let ackText = decision.conversationalResponse ?? generateAcknowledgement(for: goal)
-                    let snapshot = await taskManager.startTask(request: goal, generationID: generationID)
-                    return ConversationResponse(
-                        text: ackText,
-                        intent: .startTask(query: goal),
-                        action: .taskStarted(taskID: snapshot.taskID),
-                        snapshot: snapshot
-                    )
+                    // Gate task proposal through ActionPolicy
+                    let context = PolicyContext(userPrompt: rawUserInput)
+                    let policyDecision = ActionPolicy.evaluate(proposal: proposedAction, context: context)
+                    switch policyDecision {
+                    case .allow:
+                        let snapshot = await taskManager.startTask(request: goal, generationID: generationID)
+                        contextManager.extractAndRegisterReferents(from: goal, taskID: snapshot.taskID)
+                        let rogerResp = ResponseComposer.compose(
+                            input: .taskStarted(request: goal, conversationalResponse: decision.conversationalResponse, snapshot: snapshot),
+                            generationID: genID
+                        )
+                        return ConversationResponse(
+                            rogerResponse: rogerResp,
+                            intent: .startTask(query: goal),
+                            action: .taskStarted(taskID: snapshot.taskID),
+                            snapshot: snapshot
+                        )
+                    case .confirm(_, let prompt):
+                        let snapshot = await taskManager.requestConfirmation(request: goal, prompt: prompt, generationID: generationID)
+                        let rogerResp = ResponseComposer.compose(
+                            input: .confirmationPrompt(prompt: prompt, snapshot: snapshot),
+                            generationID: genID
+                        )
+                        return ConversationResponse(
+                            rogerResponse: rogerResp,
+                            intent: .continueTask,
+                            action: .continueHandled,
+                            snapshot: snapshot
+                        )
+                    case .deny:
+                        let rogerResp = ResponseComposer.compose(
+                            input: .error(message: "I can't safely do that, sir.", snapshot: taskManager.activeSnapshot),
+                            generationID: genID
+                        )
+                        return ConversationResponse(
+                            rogerResponse: rogerResp,
+                            intent: .unknown,
+                            action: .noAction,
+                            snapshot: taskManager.activeSnapshot
+                        )
+                    }
                 }
             } else {
                 let text = decision.conversationalResponse ?? "I can help you with desktop actions and autonomous tasks, sir."
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: text, snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
                 return ConversationResponse(
-                    text: text,
+                    rogerResponse: rogerResp,
                     intent: .unknown,
                     action: .noAction,
                     snapshot: taskManager.activeSnapshot
@@ -271,34 +516,107 @@ public final class ConversationController {
                 if let active = taskManager.activeSnapshot, active.state.isWaiting {
                     let resumedSnapshot = await taskManager.resumeActiveTask(with: userInput)
                     let ackText = decision.conversationalResponse ?? "Got it, sir. Resuming now."
+                    let rogerResp = ResponseComposer.compose(
+                        input: .generalConversation(text: ackText, snapshot: resumedSnapshot),
+                        generationID: genID
+                    )
                     return ConversationResponse(
-                        text: ackText,
+                        rogerResponse: rogerResp,
                         intent: .continueTask,
                         action: .continueHandled,
                         snapshot: resumedSnapshot
                     )
                 } else {
+                    let rogerResp = ResponseComposer.compose(
+                        input: .generalConversation(text: "I understand, but there's no pending task waiting for input right now, sir.", snapshot: taskManager.activeSnapshot),
+                        generationID: genID
+                    )
                     return ConversationResponse(
-                        text: "I understand, but there's no pending task waiting for input right now, sir.",
+                        rogerResponse: rogerResp,
                         intent: .unknown,
                         action: .noAction,
                         snapshot: taskManager.activeSnapshot
                     )
                 }
             } else {
-                let reply = decision.conversationalResponse ?? "I understand you're referring to that, sir, but contextual referent resolution is not enabled yet."
-                return ConversationResponse(
-                    text: reply,
-                    intent: .unknown,
-                    action: .noAction,
-                    snapshot: taskManager.activeSnapshot
-                )
+                let resolution = contextManager.resolveReferent(pronounOrQuery: rawUserInput, activeTaskID: taskManager.activeSnapshot?.taskID)
+                switch resolution {
+                case .ambiguous(let candidates):
+                    let text = "Did you mean \(candidates[0].displayName) or \(candidates[1].displayName), sir?"
+                    let rogerResp = ResponseComposer.compose(
+                        input: .contextualClarification(prompt: text, snapshot: taskManager.activeSnapshot),
+                        generationID: genID
+                    )
+                    return ConversationResponse(
+                        rogerResponse: rogerResp,
+                        intent: .unknown,
+                        action: .noAction,
+                        snapshot: taskManager.activeSnapshot
+                    )
+                case .resolved(let referent):
+                    let goalText = "\(rawUserInput) \(referent.displayName)"
+                    let context = PolicyContext(resolvedTarget: referent.displayName, userPrompt: rawUserInput)
+                    let policyDecision = ActionPolicy.evaluateGoal(rawUserInput, context: context)
+                    switch policyDecision {
+                    case .allow:
+                        let snapshot = await taskManager.startTask(request: goalText, generationID: genID)
+                        let rogerResp = ResponseComposer.compose(
+                            input: .taskStarted(request: goalText, conversationalResponse: decision.conversationalResponse, snapshot: snapshot),
+                            generationID: genID
+                        )
+                        return ConversationResponse(
+                            rogerResponse: rogerResp,
+                            intent: .startTask(query: goalText),
+                            action: .taskStarted(taskID: snapshot.taskID),
+                            snapshot: snapshot
+                        )
+                    case .confirm(_, let prompt):
+                        let snapshot = await taskManager.requestConfirmation(request: goalText, prompt: prompt, generationID: genID)
+                        let rogerResp = ResponseComposer.compose(
+                            input: .confirmationPrompt(prompt: prompt, snapshot: snapshot),
+                            generationID: genID
+                        )
+                        return ConversationResponse(
+                            rogerResponse: rogerResp,
+                            intent: .continueTask,
+                            action: .continueHandled,
+                            snapshot: snapshot
+                        )
+                    case .deny:
+                        let rogerResp = ResponseComposer.compose(
+                            input: .error(message: "I can't safely do that, sir.", snapshot: taskManager.activeSnapshot),
+                            generationID: genID
+                        )
+                        return ConversationResponse(
+                            rogerResponse: rogerResp,
+                            intent: .unknown,
+                            action: .noAction,
+                            snapshot: taskManager.activeSnapshot
+                        )
+                    }
+                case .unresolved:
+                    let reply = decision.conversationalResponse ?? "I couldn't find what you're referring to, sir."
+                    let rogerResp = ResponseComposer.compose(
+                        input: .generalConversation(text: reply, snapshot: taskManager.activeSnapshot),
+                        generationID: genID
+                    )
+                    return ConversationResponse(
+                        rogerResponse: rogerResp,
+                        intent: .unknown,
+                        action: .noAction,
+                        snapshot: taskManager.activeSnapshot
+                    )
+                }
             }
 
         case .systemCapabilityCall:
             let reply = decision.conversationalResponse ?? "Direct computer action will be available soon, sir."
+            let rogerResp = ResponseComposer.compose(
+                input: .generalConversation(text: reply, snapshot: taskManager.activeSnapshot),
+                generationID: genID
+            )
             return ConversationResponse(
-                text: reply,
+                rogerResponse: rogerResp,
                 intent: .unknown,
                 action: .noAction,
                 snapshot: taskManager.activeSnapshot
@@ -306,9 +624,12 @@ public final class ConversationController {
 
         case .statusQuery:
             let snapshot = taskManager.activeSnapshot
-            let textResponse = generateStatusResponse(from: snapshot)
+            let rogerResp = ResponseComposer.compose(
+                input: .status(snapshot: snapshot),
+                generationID: genID
+            )
             return ConversationResponse(
-                text: textResponse,
+                rogerResponse: rogerResp,
                 intent: .statusQuery,
                 action: .statusAnswered,
                 snapshot: snapshot
@@ -317,15 +638,24 @@ public final class ConversationController {
         case .cancellationRequest:
             if let snapshot = taskManager.activeSnapshot, snapshot.state.isActive {
                 await taskManager.cancelActiveTask()
+                let finalSnap = taskManager.activeSnapshot
+                let rogerResp = ResponseComposer.compose(
+                    input: .taskCancelled(snapshot: finalSnap),
+                    generationID: genID
+                )
                 return ConversationResponse(
-                    text: "Stopping now, sir.",
+                    rogerResponse: rogerResp,
                     intent: .cancelTask,
                     action: .taskCancelled,
-                    snapshot: taskManager.activeSnapshot
+                    snapshot: finalSnap
                 )
             } else {
+                let rogerResp = ResponseComposer.compose(
+                    input: .generalConversation(text: "There's nothing running right now, sir.", snapshot: taskManager.activeSnapshot),
+                    generationID: genID
+                )
                 return ConversationResponse(
-                    text: "There's nothing running right now, sir.",
+                    rogerResponse: rogerResp,
                     intent: .cancelTask,
                     action: .noAction,
                     snapshot: taskManager.activeSnapshot

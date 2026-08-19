@@ -399,6 +399,106 @@
             "target": "RogerPhaseG2Test",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release RogerPhaseG2Test"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPhaseG3Test",
+            "target": "RogerPhaseG3Test",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPhaseG3Test"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPhaseG3Test",
+            "target": "RogerPhaseG3Test",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPhaseG3Test"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerResponseComposerTest",
+            "target": "RogerResponseComposerTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerResponseComposerTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerResponseComposerTest",
+            "target": "RogerResponseComposerTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerResponseComposerTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerActionPolicyTest",
+            "target": "RogerActionPolicyTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerActionPolicyTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerActionPolicyTest",
+            "target": "RogerActionPolicyTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerActionPolicyTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerConfirmationAuditTest",
+            "target": "RogerConfirmationAuditTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerConfirmationAuditTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerConfirmationAuditTest",
+            "target": "RogerConfirmationAuditTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerConfirmationAuditTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerForensicSafetyRegressionTest",
+            "target": "RogerForensicSafetyRegressionTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerForensicSafetyRegressionTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerForensicSafetyRegressionTest",
+            "target": "RogerForensicSafetyRegressionTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerForensicSafetyRegressionTest"
         }
     ]
 }

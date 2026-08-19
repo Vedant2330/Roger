@@ -65,15 +65,49 @@ public final class TaskManager {
         return TaskSnapshot(session: session)
     }
 
-    /// Resumes the active task by sending user input to the existing Hermes session ID.
+    /// Enters `.waitingForConfirmation` state before starting Hermes transport.
+    @discardableResult
+    public func requestConfirmation(request: String, prompt: String, generationID: UUID? = nil) async -> TaskSnapshot {
+        if let current = activeSession, current.state.isActive {
+            await cancelActiveTask()
+        }
+
+        let taskID = UUID()
+        let genID = generationID ?? UUID()
+        let now = Date()
+
+        let session = TaskSession(
+            taskID: taskID,
+            generationID: genID,
+            hermesSessionID: nil,
+            originalRequest: request,
+            state: .waitingForConfirmation,
+            startedAt: now,
+            lastUpdatedAt: now,
+            activitySummary: "Waiting for confirmation...",
+            confirmationPrompt: prompt
+        )
+
+        self.activeSession = session
+        print("[TaskManager] waitingForConfirmation")
+        print("[Hermes] launch blocked: awaiting confirmation")
+        onEvent?(.confirmationRequested(taskID: taskID, prompt: prompt))
+        return TaskSnapshot(session: session)
+    }
+
+    /// Resumes the active task by sending user input to the existing Hermes session ID or starting deferred task execution.
     @discardableResult
     public func resumeActiveTask(with query: String) async -> TaskSnapshot? {
         guard var session = activeSession, session.state.isActive else { return nil }
-        guard session.hermesSessionID != nil else {
-            return activeSnapshot
-        }
 
         let taskID = session.taskID
+        let isPreExecutionConfirmation = (session.hermesSessionID == nil)
+        if isPreExecutionConfirmation {
+            print("[Confirmation] approved")
+            print("[TaskManager] resuming existing task")
+            print("[Hermes] launching approved task")
+        }
+
         session.state = .working
         session.activitySummary = "Resuming task..."
         session.clarificationPrompt = nil
@@ -83,7 +117,9 @@ public final class TaskManager {
 
         self.activeSession = session
 
-        let stream = hermesService.streamRequest(query, taskID: taskID)
+        // If hermesSessionID is nil (e.g. task transport deferred for pre-execution confirmation), send originalRequest
+        let queryToSend = session.hermesSessionID != nil ? query : session.originalRequest
+        let stream = hermesService.streamRequest(queryToSend, taskID: taskID)
 
         Task { @MainActor [weak self] in
             for await transportEvent in stream {

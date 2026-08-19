@@ -78,6 +78,7 @@ public final class ConversationalEngine {
     public func resolveTurn(
         input: String,
         activeSnapshot: TaskSnapshot?,
+        contextSnapshot: ContextSnapshot? = nil,
         gateway: OmniRouteGateway? = nil,
         conversationID: UUID = UUID(),
         generationID: UUID = UUID()
@@ -116,11 +117,14 @@ public final class ConversationalEngine {
             pendingState = nil
         }
 
+        let dialogHistory = contextSnapshot?.dialogHistory ?? []
+        let availableReferents = contextSnapshot?.candidateReferents ?? []
+
         let request = ConversationRequest(
             conversationID: conversationID,
             generationID: generationID,
             userInput: trimmed,
-            dialogHistory: [],
+            dialogHistory: dialogHistory,
             activeTaskSummary: activeSummary,
             pendingInteractionState: pendingState,
             availableCapabilities: [
@@ -129,7 +133,8 @@ public final class ConversationalEngine {
                 CapabilityDescription(id: "setVolumeLevel", description: "Set audio volume level"),
                 CapabilityDescription(id: "lockScreen", description: "Lock screen"),
                 CapabilityDescription(id: "captureScreen", description: "Capture screenshot")
-            ]
+            ],
+            availableReferents: availableReferents
         )
 
         let targetGateway = gateway ?? self.omniRouteGateway

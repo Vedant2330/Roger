@@ -3,3 +3,6 @@
 *.xcodeproj
 .env
 .env.local
+.venv-kokoro/
+.kokoro-voices/
+.kokoro-model/

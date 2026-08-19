@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelManager: PanelManager?
     private var hotkeyManager: HotkeyManager?
     private var hermesService: HermesService?
+    private var taskManager: TaskManager?
+    private var conversationController: ConversationController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Dock-less menu bar app
@@ -16,7 +18,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let service = HermesService()
         self.hermesService = service
 
-        panelManager = PanelManager(appState: appState, hermesService: service)
+        let manager = TaskManager(hermesService: service)
+        self.taskManager = manager
+
+        let controller = ConversationController(taskManager: manager)
+        self.conversationController = controller
+
+        panelManager = PanelManager(
+            appState: appState,
+            hermesService: service,
+            taskManager: manager,
+            conversationController: controller
+        )
         hotkeyManager = HotkeyManager { [weak self] in
             self?.panelManager?.togglePanel()
         }

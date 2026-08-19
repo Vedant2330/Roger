@@ -23,6 +23,9 @@ public enum TaskEvent: Sendable, Equatable {
     /// Task requires macOS system permission.
     case permissionRequired(taskID: UUID, description: String)
 
+    /// Task completed with a warning (e.g. clarification timed out after 120s).
+    case completedWithWarning(taskID: UUID, warning: String, resultText: String)
+
     /// Task completed successfully with final response.
     case completed(taskID: UUID, resultText: String)
 
@@ -45,6 +48,7 @@ public enum TaskEvent: Sendable, Equatable {
              .clarificationRequested(let id, _),
              .confirmationRequested(let id, _),
              .permissionRequired(let id, _),
+             .completedWithWarning(let id, _, _),
              .completed(let id, _),
              .failed(let id, _),
              .processExited(let id, _),

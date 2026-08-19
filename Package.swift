@@ -34,6 +34,58 @@ let package = Package(
         .executable(
             name: "RogerTaskModelTest",
             targets: ["RogerTaskModelTest"]
+        ),
+        .executable(
+            name: "RogerAsyncTransportTest",
+            targets: ["RogerAsyncTransportTest"]
+        ),
+        .executable(
+            name: "RogerTaskManagerTest",
+            targets: ["RogerTaskManagerTest"]
+        ),
+        .executable(
+            name: "RogerIntentRouterTest",
+            targets: ["RogerIntentRouterTest"]
+        ),
+        .executable(
+            name: "RogerConversationControllerTest",
+            targets: ["RogerConversationControllerTest"]
+        ),
+        .executable(
+            name: "RogerClarificationRoutingTest",
+            targets: ["RogerClarificationRoutingTest"]
+        ),
+        .executable(
+            name: "RogerConfirmationRoutingTest",
+            targets: ["RogerConfirmationRoutingTest"]
+        ),
+        .executable(
+            name: "RogerPermissionRoutingTest",
+            targets: ["RogerPermissionRoutingTest"]
+        ),
+        .executable(
+            name: "RogerPhaseFIntegrationTest",
+            targets: ["RogerPhaseFIntegrationTest"]
+        ),
+        .executable(
+            name: "RogerTimeoutWarningTest",
+            targets: ["RogerTimeoutWarningTest"]
+        ),
+        .executable(
+            name: "RogerKokoroTest",
+            targets: ["RogerKokoroTest"]
+        ),
+        .executable(
+            name: "RogerConversationalEngineTest",
+            targets: ["RogerConversationalEngineTest"]
+        ),
+        .executable(
+            name: "RogerSmokeTest",
+            targets: ["RogerSmokeTest"]
+        ),
+        .executable(
+            name: "RogerPhaseG2Test",
+            targets: ["RogerPhaseG2Test"]
         )
     ],
     targets: [
@@ -43,14 +95,18 @@ let package = Package(
             exclude: [
                 "README.md",
                 "ARCHITECTURE.md",
+                "ARCHITECTURE_ADAPTIVE_ROUTING.md",
                 "ARCHITECTURE_CONVERSATIONAL_AGENT.md",
+                "ARCHITECTURE_CONVERSATIONAL_CORE.md",
                 "ROGER_HERMES_CLI_EMPIRICAL_AUDIT.md",
+                "ROGER_MASTER_CONTEXT.md",
                 "setup.sh",
                 "Resources/Info.plist",
                 "Roger",
                 "App",
                 "UI",
-                "Tests"
+                "Tests",
+                "Hermes/kokoro_worker.py"
             ],
             sources: [
                 "Core",
@@ -71,8 +127,11 @@ let package = Package(
             exclude: [
                 "README.md",
                 "ARCHITECTURE.md",
+                "ARCHITECTURE_ADAPTIVE_ROUTING.md",
                 "ARCHITECTURE_CONVERSATIONAL_AGENT.md",
+                "ARCHITECTURE_CONVERSATIONAL_CORE.md",
                 "ROGER_HERMES_CLI_EMPIRICAL_AUDIT.md",
+                "ROGER_MASTER_CONTEXT.md",
                 "setup.sh",
                 "Resources/Info.plist",
                 "Core",
@@ -91,7 +150,7 @@ let package = Package(
             name: "RogerTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift"],
+            exclude: ["VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
             sources: [
                 "IntegrationTest.swift"
             ]
@@ -100,7 +159,7 @@ let package = Package(
             name: "RogerVoiceTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["IntegrationTest.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift"],
+            exclude: ["IntegrationTest.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
             sources: [
                 "VoiceTests.swift"
             ]
@@ -109,7 +168,7 @@ let package = Package(
             name: "RogerCancellationTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift"],
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
             sources: [
                 "CancellationTests.swift"
             ]
@@ -118,7 +177,7 @@ let package = Package(
             name: "RogerTTSTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift"],
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
             sources: [
                 "SpeechOutputTests.swift"
             ]
@@ -127,7 +186,7 @@ let package = Package(
             name: "RogerLiveTTSTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "TaskModelTests.swift"],
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
             sources: [
                 "LiveElevenLabsTest.swift"
             ]
@@ -136,9 +195,126 @@ let package = Package(
             name: "RogerTaskModelTest",
             dependencies: ["RogerCore"],
             path: "Tests",
-            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift"],
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
             sources: [
                 "TaskModelTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerAsyncTransportTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "AsyncTransportTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerTaskManagerTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "TaskManagerTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerIntentRouterTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "IntentRouterTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerConversationControllerTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "ConversationControllerTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerClarificationRoutingTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "ClarificationRoutingTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerConfirmationRoutingTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "ConfirmationRoutingTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerPermissionRoutingTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "PermissionRoutingTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerPhaseFIntegrationTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "PhaseFIntegrationTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerTimeoutWarningTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "TimeoutWarningTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerKokoroTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "KokoroTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerConversationalEngineTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "SmokeTest.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "ConversationalEngineTests.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerSmokeTest",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "PhaseG2Tests.swift"],
+            sources: [
+                "SmokeTest.swift"
+            ]
+        ),
+        .executableTarget(
+            name: "RogerPhaseG2Test",
+            dependencies: ["RogerCore"],
+            path: "Tests",
+            exclude: ["IntegrationTest.swift", "VoiceTests.swift", "CancellationTests.swift", "SpeechOutputTests.swift", "LiveElevenLabsTest.swift", "TaskModelTests.swift", "AsyncTransportTests.swift", "TaskManagerTests.swift", "IntentRouterTests.swift", "ConversationControllerTests.swift", "ClarificationRoutingTests.swift", "ConfirmationRoutingTests.swift", "PermissionRoutingTests.swift", "PhaseFIntegrationTests.swift", "TimeoutWarningTests.swift", "KokoroTests.swift", "ConversationalEngineTests.swift", "SmokeTest.swift"],
+            sources: [
+                "PhaseG2Tests.swift"
             ]
         )
     ]

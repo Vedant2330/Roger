@@ -1,12 +1,12 @@
 import Foundation
 
-/// High-level TTS orchestrator providing ElevenLabs speech output with automatic fallback to Apple AVSpeechSynthesizer.
+/// High-level TTS orchestrator providing local neural Kokoro speech output with automatic fallback to Apple AVSpeechSynthesizer.
 @Observable
 @MainActor
 public final class SpeechOutputService {
     public private(set) var isSpeaking: Bool = false
     public private(set) var currentText: String = ""
-    public private(set) var activeProviderName: String = "ElevenLabs"
+    public private(set) var activeProviderName: String = "Kokoro"
 
     private let primaryProvider: SpeechProvider
     private let fallbackProvider: SpeechProvider
@@ -16,11 +16,11 @@ public final class SpeechOutputService {
         primaryProvider: SpeechProvider? = nil,
         fallbackProvider: SpeechProvider? = nil
     ) {
-        self.primaryProvider = primaryProvider ?? ElevenLabsSpeechProvider()
+        self.primaryProvider = primaryProvider ?? KokoroSpeechProvider()
         self.fallbackProvider = fallbackProvider ?? AppleSpeechProvider()
     }
 
-    /// Speak a response string, trying ElevenLabs first and falling back to Apple TTS automatically on any failure.
+    /// Speak a response string, trying local Kokoro first and falling back to Apple TTS automatically on any failure.
     public func speak(_ text: String, onFinish: (@Sendable () -> Void)? = nil) {
         let generation = UUID()
         activeGenerationId = generation
@@ -38,7 +38,10 @@ public final class SpeechOutputService {
         print("[TTS] Provider: \(primaryProvider.name)")
         print("[TTS] Request started")
 
+        let fallback = fallbackProvider
+
         Task {
+            // Try primary provider (Kokoro)
             do {
                 try await primaryProvider.speak(cleaned) { [weak self] in
                     Task { @MainActor [weak self] in
@@ -52,12 +55,12 @@ public final class SpeechOutputService {
             } catch {
                 guard activeGenerationId == generation else { return }
                 print("[TTS] \(primaryProvider.name) failed: \(error.localizedDescription)")
-                print("[TTS] Falling back to \(fallbackProvider.name)")
+                print("[TTS] Falling back to \(fallback.name)")
 
-                activeProviderName = fallbackProvider.name
+                activeProviderName = fallback.name
 
                 do {
-                    try await fallbackProvider.speak(cleaned) { [weak self] in
+                    try await fallback.speak(cleaned) { [weak self] in
                         Task { @MainActor [weak self] in
                             guard let self, self.activeGenerationId == generation else { return }
                             print("[TTS] Fallback playback completed")

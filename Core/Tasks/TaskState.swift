@@ -36,6 +36,16 @@ public enum TaskState: String, Codable, Sendable, Equatable, Hashable {
         }
     }
 
+    /// Whether the task is awaiting user clarification, confirmation, or permission.
+    public var isWaiting: Bool {
+        switch self {
+        case .waitingForClarification, .waitingForConfirmation, .waitingForPermission:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Whether the task has reached a terminal state.
     public var isTerminal: Bool {
         switch self {

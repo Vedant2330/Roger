@@ -35,6 +35,9 @@ public struct TaskSession: Identifiable, Sendable, Equatable {
     /// Description of required macOS system permission, if in .waitingForPermission.
     public var permissionDescription: String?
 
+    /// Optional warning description for completed tasks (e.g., "Completed with a timeout").
+    public var warningDescription: String?
+
     /// Final response text output upon completion.
     public var resultText: String?
 
@@ -55,6 +58,7 @@ public struct TaskSession: Identifiable, Sendable, Equatable {
         clarificationPrompt: String? = nil,
         confirmationPrompt: String? = nil,
         permissionDescription: String? = nil,
+        warningDescription: String? = nil,
         resultText: String? = nil,
         errorText: String? = nil
     ) {
@@ -69,6 +73,7 @@ public struct TaskSession: Identifiable, Sendable, Equatable {
         self.clarificationPrompt = clarificationPrompt
         self.confirmationPrompt = confirmationPrompt
         self.permissionDescription = permissionDescription
+        self.warningDescription = warningDescription
         self.resultText = resultText
         self.errorText = errorText
     }

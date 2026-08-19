@@ -1,117 +1,59 @@
-# ROGER — CONVERSATIONAL AGENT LAYER
-# ARCHITECTURE & IMPLEMENTATION PLAN — REVISION 1
+Give # ROGER — CONVERSATIONAL AGENT LAYER ARCHITECTURE & IMPLEMENTATION PLAN
 
-**Version:** 1.1.0 (Revision 1)  
+**Version:** 1.0.0  
 **Target Engine:** Hermes CLI (`hermes chat`)  
 **Platform:** macOS 14.0+ (Swift 5.9 / SwiftUI)  
 **Status:** Architecture Blueprint (Planning Only — Zero Code Modifications Performed)  
-**Readiness Assessment:** **PHASE 0 COMPLETED — READY FOR PHASE A** (Empirical Hermes CLI Audit Complete — Refer to ROGER_HERMES_CLI_EMPIRICAL_AUDIT.md)
 
 ---
 
-## 1. REVISION SUMMARY
+## 1. EXECUTIVE SUMMARY
 
-Revision 1 incorporates critical architectural refinements to transform Roger into an asynchronous, non-blocking Conversational Agent Layer without altering Hermes internals or destabilizing existing safety mechanisms:
+### 1.1 Vision
+Roger is evolving from a synchronous voice request-response wrapper into a **Conversational Task Orchestration Layer**. Under this new paradigm:
+- **Roger** owns user interaction, voice speech recognition, task lifecycle management, status reporting, intent classification, prompt routing, background persistence, and immediate conversational acknowledgements.
+- **Hermes** remains the autonomous execution brain, handling multi-step reasoning, planning, tool usage, and task execution.
 
-1. **Phase 0 Empirical Hermes CLI Verification**: Added a mandatory pre-implementation audit phase to observe actual Hermes CLI output formatting, process buffering, and stream behavior before building parser abstractions.
-2. **Non-Blocking Immediate Acknowledgement**: Decoupled voice acknowledgement from Hermes execution. When a user finishes speaking, Hermes begins work immediately in parallel with acknowledgement TTS. Acknowledgement failures or TTS delays never block task execution.
-3. **Tri-Partite Prompt Classification**: Explicitly separated **Hermes Clarifications** (conversational questions), **Hermes Confirmations** (approval for actions), and **macOS System Permissions** (OS accessibility/disk prompts requiring system Settings integration).
-4. **Conversational Interruption Model**: Enabled microphone listening during active background tasks for local intent classification. Status queries (*"What's the status?"*) are answered locally from `TaskSnapshot` without cancelling or querying Hermes.
-5. **Truthful Progress Fallback**: Defined strict fallback rules when Hermes provides unstructured or no intermediate output. Roger reports elapsed time and generic status; progress percentages are **never** fabricated.
-6. **Preserved Safety Guarantees**: Retained `currentGenerationId` UUID protection for TTS/Voice, `TaskSession` UUID protection for task state, scoped process-group SIGTERM/SIGKILL, and global hotkey semantics.
-
----
-
-## 2. EMPIRICAL HERMES CLI VERIFICATION PLAN (PHASE 0)
-
-### 2.1 Rationale
-Before constructing `HermesStreamParser` or assuming specific line markers (e.g. `[PROGRESS]`), the implementer must execute an empirical audit of the installed `hermes` CLI executable to discover its exact output characteristics.
-
-### 2.2 Empirical Audit Protocol
-The implementer will run test commands against `hermes chat` and record observations across 14 dimensions:
-
-```bash
-# Example audit invocations
-hermes chat -q "What is 2 + 2?" --quiet --source roger
-hermes chat -q "Organize my Downloads folder" --quiet --source roger
-hermes chat -q "Delete duplicate files in /tmp" --quiet --source roger --resume <sessionId>
-```
-
-#### Verification Checklist:
-1. **stdout Output Format**: Does output arrive as plain unformatted text, Markdown, or JSON?
-2. **stderr Output Format**: Is `session_id: <id>` printed to `stderr` immediately upon launch or upon exit?
-3. **Buffering Behavior**: Is stdout line-buffered (flushed per line) or block-buffered until process termination?
-4. **Intermediate Reasoning**: Does Hermes output step-by-step thinking or tool execution logs to stdout/stderr while running?
-5. **Clarification Prompts**: How does Hermes phrase questions when requiring user clarification? Are there explicit delimiters or standard question marks?
-6. **Confirmation Requests**: How does Hermes prompt for approval before destructive tool execution?
-7. **Exit Status**: What exit codes are returned on success (`0`), user cancellation (`130`/`143`), or fatal errors?
-8. **Session Resume (`--resume <id>`)**: How does `hermes chat --resume <sessionId> -q "<reply>"` behave? Does it retain prior context seamlessly?
-9. **Process Lifetime**: What is the typical process startup latency and execution duration for trivial vs tool-heavy tasks?
-10. **Error Emissions**: How are runtime errors (e.g., missing API key, network failure) formatted on stdout/stderr?
-11. **OS Permission Triggers**: What occurs when Hermes tools attempt actions requiring macOS Full Disk Access or Automation permissions? Does the process block, exit with error, or trigger an OS dialog?
-12. **Signal Handling**: How does `hermes` respond to SIGTERM vs SIGKILL sent to its process group (`-PID`)?
-13. **Environment Variables**: Are specific flags or env vars available to force unbuffered output streaming?
-14. **Output Volume**: What is the maximum character output expected per turn?
-
-### 2.3 Empirical Findings Integration
-If Phase 0 reveals that Hermes outputs **no structured intermediate markers**, the system automatically adopts the **No Structured Progress Fallback** (Section 11).
+### 1.2 Core Architectural Principles
+1. **Hermes Unification without Redesign**: Hermes internals and CLI mechanisms are preserved. Roger wraps `hermes chat` execution asynchronously using `--resume <sessionId>` for task continuation.
+2. **Immediate Conversational Feedback**: Voice requests trigger deterministic, low-latency immediate acknowledgements (e.g., *"On it, sir. Organizing your screenshots now."*) before Hermes process execution completes.
+3. **Local Intent & Status Resolution**: Status queries (*"What's the status?"*) and cancellation commands (*"Stop"*) are intercepted and resolved locally by Roger without dispatching redundant queries to Hermes.
+4. **Decoupled Window Lifecycle**: Tasks run independently of `NSPanel` visibility. Hiding the floating panel via `⌥ Space` or `Esc` does not interrupt background Hermes tasks.
+5. **Strict Process Isolation**: Roger strictly manages only its own spawned child `Process` instances and process groups (`-PID`). Global process termination commands (`killall`, `pkill`) are strictly forbidden.
 
 ---
 
-## 3. CURRENT ARCHITECTURE AUDIT & PRESERVED PROTECTIONS
+## 2. CURRENT ARCHITECTURE AUDIT
 
-### 3.1 Existing Component Audit
-- **`AppState` (`Core/AppState.swift`)**: MainActor `@Observable` single state container.
-- **`HermesService` (`Hermes/HermesService.swift`)**: Manages `activeTask`, `currentGenerationId` (UUID), and `currentSessionId`.
-- **`HermesCLITransport` (`Hermes/HermesCLITransport.swift`)**: Spawns `Process`, manages SIGTERM/SIGKILL process-group cancellation via `-pid`.
-- **`SpeechManager` (`Services/SpeechManager.swift`)**: SFSpeechRecognizer + AVAudioEngine with 1.4s silence timer and `activeGenerationId` protection.
-- **`SpeechOutputService` (`Services/SpeechOutputService.swift`)**: ElevenLabs primary TTS + Apple AVSpeechSynthesizer fallback, protected by `activeGenerationId`.
+The existing Roger v0.x codebase provides a stable, verified foundation:
 
-### 3.2 Preserved Safety Guarantees (Non-Negotiable)
-The new Conversational Agent Layer **must preserve**:
-1. **`currentGenerationId` (UUID) Protection**: Protects voice recognition sessions and TTS audio playback from stale callbacks.
-2. **`TaskSession` (UUID) Protection**: Protects task state machine transitions from cross-task corruption.
-3. **Scoped Process Group Termination**: Process cancellation targets **only** Roger-owned child process groups (`kill(-pid, SIGTERM)` / `kill(-pid, SIGKILL)`). `killall hermes` or `pkill` remains strictly forbidden.
-4. **Idempotent Cancellation**: Repeated cancel calls are safe and non-crashing.
-5. **Automatic TTS Fallback**: Primary ElevenLabs failure seamlessly falls back to Apple TTS without stopping background tasks.
-6. **Global Hotkey (⌥ Space)**: Preserved with non-activating panel toggle semantics.
+### 2.1 Component Breakdown
+- **`AppState` (`Core/AppState.swift`)**: MainActor `@Observable` object tracking UI state (`ViewState`: `.idle`, `.listening`, `.thinking`, `.working`, `.response`, `.speaking`, `.error`), interaction mode (`.voice`/`.text`), panel visibility, live transcript, and audio level.
+  - *Audit Finding*: Currently combines UI view states with execution states. `.thinking` / `.working` directly blocks `SpeechManager` listening.
+- **`HermesService` (`Hermes/HermesService.swift`)**: MainActor `@Observable` wrapping `HermesTransport`. Manages `activeTask`, `currentGenerationId` (UUID for stale callback protection), and `currentSessionId`.
+  - *Audit Finding*: `sendRequest()` is blocking/synchronous (`try await task.value`). Only one in-flight request is supported. Calling `sendRequest()` automatically cancels any existing in-flight task.
+- **`HermesCLITransport` (`Hermes/HermesCLITransport.swift`)**: Executes `hermes chat -q <query> --quiet --source roger [--resume <sessionId>]`.
+  - *Audit Finding*: Captures process `stdout` and `stderr` synchronously via `readDataToEndOfFile()` inside `process.terminationHandler`. No real-time output streaming or incremental progress parsing exists.
+- **`SpeechManager` (`Services/SpeechManager.swift`)**: Apple `SFSpeechRecognizer` + `AVAudioEngine` with a 1.4s silence timer and `activeGenerationId` protection.
+  - *Audit Finding*: Designed for single request-response listening cycles. When `AppState` switches to `.thinking`, `SpeechManager` is stopped.
+- **`SpeechOutputService` (`Services/SpeechOutputService.swift`)**: Primary ElevenLabs TTS with automatic fallback to Apple `AVSpeechSynthesizer`. Protected by `activeGenerationId`.
+- **`PanelManager` (`UI/PanelManager.swift`) & `PanelContentView` (`UI/Views/PanelContentView.swift`)**: Floating `NSPanel` manager with adaptive state dimensions, transparent window backing, single continuous border, and titlebar integration.
 
 ---
 
-## 4. REVISED CONCURRENCY MODEL (NON-BLOCKING ACKNOWLEDGEMENT)
+## 3. CURRENT LIMITATIONS
 
-### 4.1 Parallel Execution Flow
-Acknowledgement TTS and Hermes CLI process launch occur **concurrently** upon query submission. Acknowledgement is non-blocking feedback.
-
-```
-USER FINISHES SPEAKING
-        │
-        ▼
-  CREATE TASK SESSION (UUID)
-        │
-        ├─────────────────────────────────────────┐
-        │ [Task Thread / TaskManager]             │ [Voice Thread / TTS]
-        ▼                                         ▼
-START HERMES IMMEDIATELY                    START ACKNOWLEDGEMENT TTS
-        │                                         │
-  State = .working                          "On it, sir. Organizing..."
-        │                                         │
-  Hermes runs in background                 TTS completes / fails silently
-        │                                         │
-        └────────────────────┬────────────────────┘
-                             │
-                             ▼
-               Hermes continues execution
-```
-
-### 4.2 Concurrency Rules
-1. **Zero Delay for Hermes**: `HermesService.sendRequest()` / streaming process launch is dispatched immediately on a background task without awaiting TTS completion.
-2. **Isolated TTS Failures**: If ElevenLabs or Apple TTS fails, hangs, or is muted, the Hermes task executes unaffected.
-3. **Stale ACK Suppression**: If Hermes completes *before* acknowledgement TTS finishes (ultra-fast task), acknowledgement TTS is immediately cancelled to avoid speaking outdated acknowledgements.
+1. **Synchronous Blocking Pipeline**: User speech → Recognition → Hermes request → Blocking wait → Final response → TTS playback. Roger is completely deaf and mute while Hermes works.
+2. **Inability to Interrogate Active Tasks**: A user cannot ask *"What's the status?"* or *"What are you working on?"* while Hermes runs.
+3. **No Clarification or Confirmation Routing**: If Hermes requests clarification or confirmation for a destructive action, Roger has no mechanism to surface the prompt or route the user's voice reply back into the active `--resume <sessionId>`.
+4. **Lack of Immediate Acknowledgment**: The user must wait silently for Hermes to finish before hearing any speech output.
+5. **UI-Coupled Execution**: Closing or hiding the panel risks interrupting task lifecycle management if not properly decoupled.
 
 ---
 
-## 5. COMPONENT RESPONSIBILITIES
+## 4. PROPOSED ARCHITECTURE
+
+The new **Conversational Agent Layer** sits between the UI/Voice layer and the `HermesService` execution engine.
 
 ```
  ┌────────────────────────────────────────────────────────────────────────┐
@@ -153,65 +95,121 @@ START HERMES IMMEDIATELY                    START ACKNOWLEDGEMENT TTS
  └────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **`TaskManager`**: Coordinates active task state, handles non-blocking execution, updates `TaskSnapshot`, intercepts local status queries.
-- **`IntentRouter`**: Classifies utterances during active tasks into local status queries, cancellations, clarifications, confirmations, or new tasks.
-- **`AcknowledgementEngine`**: Generates instant conversational speech text without blocking task launch.
-- **`HermesStreamParser`**: Reads `stdout`/`stderr` asynchronously and emits normalized `TaskEvent` objects.
+---
+
+## 5. COMPONENT RESPONSIBILITIES
+
+### 5.1 `TaskManager` (New Engine Core)
+- **Role**: Central stateful coordinator for task execution, lifecycle tracking, background persistence, and status generation.
+- **Responsibilities**:
+  - Maintains the active `TaskSession`.
+  - Accepts user intents from `IntentRouter`.
+  - Dispatches tasks to `HermesService`.
+  - Updates `TaskSnapshot` based on incoming `TaskEvent` streams from Hermes.
+  - Generates status summaries for local user queries.
+  - Decoupled from SwiftUI view lifecycles (`@MainActor` app-scoped singleton).
+
+### 5.2 `TaskSession` & `TaskSnapshot` (Data Models)
+- **Role**: Represent live task execution state and provide an immutable snapshot for UI bindings.
+- **Responsibilities**:
+  - Store `taskId` (UUID), `hermesSessionId` (String?), `originalQuery`, `currentState` (`TaskState`), `startedAt`, `lastUpdatedAt`, `activitySummary`, `clarificationPrompt`, and `confirmationPrompt`.
+
+### 5.3 `IntentRouter` (Utterance Classifier)
+- **Role**: Evaluates recognized user speech against the current `TaskSession` state.
+- **Responsibilities**:
+  - Classifies utterances into one of eight distinct intents (`.newTask`, `.statusQuery`, `.cancellation`, `.clarificationAnswer`, `.confirmationResponse`, `.modification`, `.conversational`, `.unknown`).
+  - Intercepts local intents (`.statusQuery`, `.cancellation`) to bypass Hermes dispatch.
+
+### 5.4 `AcknowledgementEngine` (Instant Feedback)
+- **Role**: Provides immediate voice feedback before long-running Hermes operations complete.
+- **Responsibilities**:
+  - Formulates natural, conversational acknowledgement text based on intent type and original query.
+  - Triggers immediate TTS via `SpeechOutputService`.
+
+### 5.5 `HermesStreamParser` (Event Normalization)
+- **Role**: Reads standard output and standard error streams line-by-line from `HermesCLITransport`.
+- **Responsibilities**:
+  - Parses structured output, line markers, session ID emissions, and prompt patterns into strongly-typed `TaskEvent` values.
 
 ---
 
-## 6. REVISED TASK STATE MACHINE
+## 6. TASK STATE MACHINE
 
-### 6.1 State Diagram
+### 6.1 State Definitions
 ```
-                     ┌──────────────┐
-                     │     IDLE     │
-                     └──────┬───────┘
-                            │ User Submit Query
-                            ▼
-                     ┌──────────────┐
-                     │   WORKING    │ ◄─── (Hermes Launches Immediately;
-                     └──────┬───────┘      ACK TTS runs in parallel)
-                            │
-       ┌────────────────────┼────────────────────┬────────────────────┐
-       │ Hermes Prompt      │ Confirmation       │ OS Permission      │ Task Finishes /
-       │ Detected           │ Requested          │ Required           │ Cancelled / Error
-       ▼                    ▼                    ▼                    ▼
-┌──────────────┐    ┌──────────────┐    ┌──────────────┐    ┌──────────────────────────┐
-│ WAITING_FOR_ │    │ WAITING_FOR_ │    │ WAITING_FOR_ │    │ COMPLETED / FAILED /     │
-│CLARIFICATION │    │ CONFIRMATION │    │  PERMISSION  │    │ CANCELLED                │
-└──────┬───────┘    └──────┬───────┘    └──────┬───────┘    └────────────┬─────────────┘
-       │                    │                    │                       │
-       │ User Answer        │ User Approval      │ User Grants OS        │ Reset
-       │ (--resume)         │ (--resume)         │ Permission            │
-       └────────────────────┴────────────────────┴───────────────────────┼──────────────┐
-                                                                         ▼              │
-                                                                  ┌──────────────┐      │
-                                                                  │     IDLE     │◄─────┘
-                                                                  └──────────────┘
+               ┌──────────────┐
+               │     IDLE     │
+               └──────┬───────┘
+                      │ User Query / New Task
+                      ▼
+               ┌──────────────┐
+               │ ACKNOWLEDGING│
+               └──────┬───────┘
+                      │ Immediate TTS Started
+                      ▼
+               ┌──────────────┐
+         ┌────►│   WORKING    │◄────┐
+         │     └──────┬───────┘     │
+         │            │             │
+Clarification         │ Prompt      │ Confirmation
+Provided              │ Detected    │ Provided
+         │            ▼             │
+         │     ┌──────────────┐     │
+         ├─────│  WAITING_FOR │     │
+         │     │CLARIFICATION │     │
+         │     └──────────────┘     │
+         │                          │
+         │     ┌──────────────┐     │
+         └─────│  WAITING_FOR │─────┘
+               │ CONFIRMATION │
+               └──────────────┘
+                      │ Task Completed / Failed / Cancelled
+                      ▼
+        ┌───────────────────────────┐
+        │ COMPLETED / FAILED / CANCEL│
+        └─────────────┬─────────────┘
+                      │ Reset
+                      ▼
+               ┌──────────────┐
+               │     IDLE     │
+               └──────────────┘
 ```
 
-### 6.2 State Transition Table
+- **`idle`**: No active task running. System ready for input.
+- **`acknowledging`**: User request received; immediate voice acknowledgement being spoken.
+- **`working`**: Hermes process active; performing reasoning or tool execution.
+- **`waitingForClarification`**: Hermes requires additional information; waiting for user voice reply.
+- **`waitingForConfirmation`**: Hermes requires permission for a destructive/sensitive operation.
+- **`completed`**: Task finished successfully; final output available.
+- **`failed`**: Task encountered an unrecoverable error or non-zero exit code.
+- **`cancelled`**: Task explicitly terminated by user or emergency stop.
 
-| Current State | Trigger Event | Target State | Execution Behavior |
+### 6.2 State Transition Matrix
+
+| Current State | Trigger Event | Target State | Action / Side Effects |
 | :--- | :--- | :--- | :--- |
-| `idle` | `.submitQuery(text)` | `working` | Launch Hermes process immediately on background task + fire ACK TTS concurrently. |
-| `working` | `.event(.clarification(question))` | `waitingForClarification` | Speak prompt via TTS; arm `SpeechManager` for user voice answer. |
-| `working` | `.event(.confirmation(prompt))` | `waitingForConfirmation` | Surface prompt UI; arm `SpeechManager` for approve/deny voice reply. |
-| `working` | `.event(.permissionRequired(osScope))`| `waitingForPermission` | Surface OS permission card with button to open System Settings. |
-| `working` | `.event(.completed(result))` | `completed` | Speak completion summary (if enabled); store final output in snapshot. |
-| `working` | `.event(.failed(error))` | `failed` | Speak error message; update snapshot with error details. |
-| Any Active State| `.userCancel` / `.emergencyStop` | `cancelled` | Send SIGTERM/SIGKILL to process group `-PID`; stop TTS & listening immediately. |
-| `waitingForClarification`| `.userReply(text)` | `working` | Resume Hermes session (`--resume <id> -q <text>`). |
-| `waitingForConfirmation` | `.userChoice(approved)` | `working` | Resume Hermes session (`--resume <id> -q <yes/no>`). |
-| `waitingForPermission`  | `.permissionGranted` | `working` | Retry or resume Hermes task. |
-| `waitingForPermission`  | `.permissionDenied` | `failed` | Terminate task with explicit permission failure message. |
+| `idle` | `.submitQuery(text)` | `acknowledging` | Create `TaskSession`, trigger `AcknowledgementEngine`. |
+| `acknowledging` | `.ackSpoken` | `working` | Launch `HermesCLITransport` process in background. |
+| `working` | `.event(.clarification(prompt))` | `waitingForClarification` | Speak clarification prompt via TTS, activate `SpeechManager`. |
+| `working` | `.event(.confirmation(prompt))` | `waitingForConfirmation` | Surface confirmation prompt, activate `SpeechManager`. |
+| `working` | `.event(.completed(result))` | `completed` | Speak completion summary, set `hermesSessionId`. |
+| `working` | `.event(.failed(error))` | `failed` | Speak error summary, set error message. |
+| `working` / `waiting...` | `.cancel` | `cancelled` | SIGTERM/SIGKILL active Hermes process, stop TTS. |
+| `waitingForClarification`| `.submitAnswer(text)` | `working` | Resume Hermes session (`--resume <id> -q <text>`). |
+| `waitingForConfirmation` | `.submitChoice(approved)` | `working` | Resume Hermes session (`--resume <id> -q <yes/no>`). |
+
+### 6.3 Invalid Transitions
+- `idle` → `working` (Must transition through `acknowledging` or explicit task initialization).
+- `completed` → `waitingForClarification` (Cannot request clarification on finished tasks).
+- `cancelled` → `working` (Cancelled tasks cannot be resumed directly without a new query).
 
 ---
 
-## 7. CONVERSATIONAL INTERRUPTION & INTENT ROUTING RULES
+## 7. CONVERSATION ROUTING
 
-### 7.1 Utterance Classification (`IntentRouter`)
+### 7.1 Utterance Classification Engine (`IntentRouter`)
+
+When a user speaks while a `TaskSession` is active, the `IntentRouter` evaluates the transcript:
 
 ```swift
 public enum UserIntent: Equatable {
@@ -225,24 +223,52 @@ public enum UserIntent: Equatable {
 }
 ```
 
-### 7.2 Interruption Decision Rules
-While Hermes is in state `.working`, the user can press `⌥ Space` or speak:
+### 7.2 Decision Matrix
 
-1. **Status Query** (*"What's the status?"*, *"What are you working on?"*):
-   - **Handling**: Intercepted 100% locally by `TaskManager`.
-   - **Hermes Impact**: Zero. Hermes process is **NOT** cancelled, **NOT** paused, and **NOT** queried.
-   - **Response**: Roger speaks `TaskSnapshot` summary (e.g., *"Still working, sir. Hermes has been processing your screenshots for 24 seconds."*).
-2. **Cancellation** (*"Stop"*, *"Cancel"*, *"Emergency stop"*):
-   - **Handling**: Local cancellation. `TaskManager` sends SIGTERM/SIGKILL to the active Hermes process group `-PID` and stops TTS.
-3. **Follow-Up Command / Modification** (*"Actually, also organize the videos"*):
-   - **V1 Deterministic Policy**: One active Hermes task at a time. A structural command modification cleanly cancels the active task and starts a fresh Hermes task with the updated combined query.
+```
+                          ┌───────────────────────────┐
+                          │ User Utterance Recognized │
+                          └─────────────┬─────────────┘
+                                        │
+                                        ▼
+                          ┌───────────────────────────┐
+                          │ Active Task Running?      │
+                          └──────┬─────────────┬──────┘
+                                 │ NO          │ YES
+                                 ▼             ▼
+                          ┌───────────┐   ┌───────────────────────────┐
+                          │ New Task  │   │ Evaluate Intent Router    │
+                          └───────────┘   └────────────┬──────────────┘
+                                                       │
+         ┌──────────────────┬──────────────────┼──────────────────┬──────────────────┐
+         │                  │                  │                  │                  │
+         ▼                  ▼                  ▼                  ▼                  ▼
+  [.cancellation]    [.statusQuery]    [.clarification]   [.confirmation]      [.newTask]
+         │                  │                  │                  │                  │
+         ▼                  ▼                  ▼                  ▼                  ▼
+  Cancel Active      Speak Local        Route Answer to    Route Approval     Cancel Old Task,
+  Task Immediately   TaskSnapshot       Active Session     to Active Session  Start New Task
+```
+
+#### Routing Rules:
+1. **Cancellation Keywords** (*"Stop"*, *"Cancel"*, *"Emergency stop"*, *"Never mind"*):
+   - Immediately terminates active Hermes process, stops speech output, transitions task to `.cancelled`.
+2. **Status Keywords** (*"What's the status?"*, *"What are you doing?"*, *"How's it going?"*, *"Progress report"*):
+   - Intercepted locally. `TaskManager` reads `TaskSnapshot.activitySummary` and speaks local status (e.g., *"Still working, sir. Currently scanning the July screenshots folder."*). Hermes process is **not** interrupted or queried.
+3. **Clarification Context** (Active state == `.waitingForClarification`):
+   - User utterance is captured as the answer and routed directly to `HermesCLITransport` via `sendRequest(text, sessionId: currentSessionId)`.
+4. **Confirmation Context** (Active state == `.waitingForConfirmation`):
+   - Affirmative (*"Yes"*, *"Proceed"*, *"Go ahead"*, *"Do it"*) → Routes `"yes"` to `--resume <sessionId>`.
+   - Negative (*"No"*, *"Don't do that"*, *"Stop"*) → Routes `"no"` to `--resume <sessionId>` or cancels task.
+5. **New Task / Override** (*"Actually, do X instead"*, *"New task: Y"*):
+   - Active task is cancelled cleanly; new task pipeline is initialized.
 
 ---
 
-## 8. HERMES INTEGRATION STRATEGY & STREAM PARSER
+## 8. HERMES INTEGRATION STRATEGY
 
-### 8.1 Async Pipe Streaming (`HermesCLITransport`)
-`HermesCLITransport` uses non-blocking `FileHandle.bytes` or pipe readability handlers to stream output chunks in real time:
+### 8.1 Asynchronous CLI Process Streaming
+`HermesCLITransport` will be upgraded from blocking `readDataToEndOfFile()` to asynchronous pipe streaming using `AsyncStream<String>`:
 
 ```swift
 public protocol HermesTransport: Sendable {
@@ -253,198 +279,262 @@ public protocol HermesTransport: Sendable {
 }
 ```
 
-### 8.2 Stream Parsing Strategy (`HermesStreamParser`)
-Line-by-line parsing evaluates incoming text:
-- `stderr` line matching `session_id: <id>` → Emits `TaskEvent.sessionAssigned(sessionId)`.
-- `stdout` line matching empirical progress patterns → Emits `TaskEvent.progress(activity)`.
-- `stdout` line matching question/clarification markers → Emits `TaskEvent.clarificationRequested(question)`.
-- `stdout` final text output on process exit code `0` → Emits `TaskEvent.completed(response)`.
+### 8.2 Line-by-Line Parsing (`HermesStreamParser`)
+As `stdout` and `stderr` chunks are read:
+- `stderr` line `session_id: <id>` → Captures `sessionId` immediately.
+- `stdout` line `[PROGRESS] <text>` or tool execution markers → Emits `TaskEvent.progress(text)`.
+- `stdout` line `[PROMPT:CLARIFY] <question>` → Emits `TaskEvent.clarificationRequested(question)`.
+- `stdout` line `[PROMPT:CONFIRM] <question>` → Emits `TaskEvent.confirmationRequested(question)`.
+- `stdout` final text output → Emits `TaskEvent.completed(text)`.
+
+### 8.3 Preservation of Process Ownership and Safe Cancellation
+- `HermesCLITransport` retains the exact process group SIGTERM/SIGKILL sequence:
+  1. `proc.terminate()`
+  2. `kill(-pid, SIGTERM)` & `kill(pid, SIGTERM)`
+  3. 200ms grace period Task.sleep
+  4. If still running: `kill(-pid, SIGKILL)` & `kill(pid, SIGKILL)`
+- Ensures **zero** accidental global process termination (`killall hermes` remains prohibited).
 
 ---
 
-## 9. REVISED EVENT MODEL & ORIGIN MAPPING
+## 9. TASK / EVENT DATA MODEL
 
 ```swift
+import Foundation
+
+public struct TaskSession: Identifiable, Sendable {
+    public let id: UUID
+    public var hermesSessionId: String?
+    public let originalQuery: String
+    public var state: TaskState
+    public var activitySummary: String
+    public let startedAt: Date
+    public var lastUpdatedAt: Date
+    public var clarificationPrompt: String?
+    public var confirmationPrompt: String?
+    public var resultText: String?
+    public var errorText: String?
+
+    public init(id: UUID = UUID(), originalQuery: String) {
+        self.id = id
+        self.originalQuery = originalQuery
+        self.state = .idle
+        self.activitySummary = "Initializing task..."
+        self.startedAt = Date()
+        self.lastUpdatedAt = Date()
+    }
+}
+
+public struct TaskSnapshot: Sendable, Equatable {
+    public let taskId: UUID
+    public let hermesSessionId: String?
+    public let query: String
+    public let state: TaskState
+    public let activitySummary: String
+    public let elapsedTime: TimeInterval
+    public let promptText: String?
+    public let resultText: String?
+    public let errorText: String?
+}
+
+public enum TaskState: String, Codable, Sendable, Equatable {
+    case idle
+    case acknowledging
+    case working
+    case waitingForClarification
+    case waitingForConfirmation
+    case completed
+    case failed
+    case cancelled
+}
+
 public enum TaskEvent: Sendable {
-    case processStarted
     case sessionAssigned(sessionId: String)
     case progress(activity: String)
     case clarificationRequested(prompt: String)
     case confirmationRequested(prompt: String)
-    case permissionRequired(scope: OSPermissionScope)
-    case rawOutput(text: String)
     case completed(response: String)
     case failed(error: String)
-    case processExited(exitCode: Int32)
-}
-
-public enum OSPermissionScope: String, Sendable, Codable {
-    case fullDiskAccess
-    case desktopFolder
-    case documentsFolder
-    case accessibility
-    case automation
 }
 ```
 
-### Event Origin Mapping:
-- **`processStarted`**: Originated by `HermesCLITransport` upon `process.run()`.
-- **`sessionAssigned`**: Derived by `HermesStreamParser` from `stderr` output `session_id: <id>`.
-- **`progress` / `rawOutput`**: Derived by `HermesStreamParser` from `stdout` lines.
-- **`clarificationRequested` / `confirmationRequested`**: Derived by `HermesStreamParser` from Hermes prompts.
-- **`permissionRequired`**: Detected by `TaskManager` or `HermesStreamParser` when OS permission errors occur.
-- **`completed` / `failed` / `processExited`**: Originated by `HermesCLITransport` upon process exit handler.
+---
+
+## 10. CLARIFICATION & CONFIRMATION FLOW
+
+### 10.1 Clarification Sequence
+
+```
+User               Roger (TaskManager)           Hermes CLI
+ │                        │                          │
+ │  "Organize documents"  │                          │
+ ├───────────────────────►│  Starts Task (Session A) │
+ │                        ├─────────────────────────►│  hermes chat -q "Organize documents"
+ │                        │                          │  (Processes...)
+ │                        │                          │  Outputs: "[PROMPT:CLARIFY] Which folder?"
+ │                        │◄─────────────────────────┤
+ │                        │ State -> waitingForClarification
+ │ "Which folder should   │                          │
+ │  I use, sir?"          │                          │
+ ◄────────────────────────┤                          │
+ │                        │                          │
+ │ "Use the July folder"  │                          │
+ ├───────────────────────►│ Parses Answer            │
+ │                        ├─────────────────────────►│  hermes chat -q "Use the July folder" --resume "Session A"
+ │                        │ State -> working         │  (Resumes execution...)
+```
 
 ---
 
-## 10. CLARIFICATION VS CONFIRMATION VS PERMISSION ARCHITECTURE
+## 11. STATUS SYSTEM
 
-### 10.1 Architectural Comparison
+### 11.1 Local Snapshot Maintenance
+The `TaskManager` maintains `TaskSnapshot` updated in real time by `TaskEvent` emissions.
 
-| Category | Trigger Source | Action / Surface | User Interaction | Resume Mechanism |
-| :--- | :--- | :--- | :--- | :--- |
-| **Hermes Clarification** | Hermes stdout question (e.g. *"Which folder?"*) | Speaks prompt; highlights mic ring | Speaks voice answer | `hermes chat --resume <sessionId> -q "<answer>"` |
-| **Hermes Confirmation** | Hermes stdout prompt (e.g. *"Delete 12 files?"*) | Surfaces Allow/Cancel prompt card | Speaks/clicks "Yes" or "No" | `hermes chat --resume <sessionId> -q "yes"` |
-| **macOS Permission** | OS System Error / FDA denial | Surfaces System Permission card | Clicks "Open System Settings" | Re-evaluates permission & retries task |
+### 11.2 Natural Voice Status Generation
+When the user asks *"What's the status?"*, `TaskManager` formats a localized, concise voice response:
+- **State `.working`**: *"Still working, sir. \(taskSnapshot.activitySummary)"*
+- **State `.waitingForClarification`**: *"I'm waiting for your reply regarding: \(taskSnapshot.promptText ?? "the request")"*
+- **State `.waitingForConfirmation`**: *"Hermes is waiting for your confirmation to proceed."*
+- **State `.completed`**: *"The task completed successfully, sir."*
 
----
-
-## 11. STATUS RESOLUTION & "NO STRUCTURED PROGRESS" FALLBACK RULES
-
-### 11.1 Truthful Fallback Protocol
-If Phase 0 empirical testing shows that Hermes CLI does **not** emit structured line-by-line progress markers:
-
-1. **`TaskSnapshot` Properties**:
-   - `state` = `.working`
-   - `elapsedTime` = `Date().timeIntervalSince(startedAt)`
-   - `activitySummary` = `"Processing request..."` (or last known high-level status)
-2. **Local Voice Status Output**:
-   - When asked *"What's the status?"*, Roger inspects `elapsedTime` and speaks:  
-     *"Still working, sir. Hermes has been processing your request for \(Int(elapsedTime)) seconds."*
-3. **Strict Ban on Fabricated Progress**:
-   - Fabricating percentage progress indicators (e.g., *"65% complete"*) is **strictly prohibited**.
+*Rule*: Never fake percentage progress. If granular progress is unavailable from Hermes, report elapsed time and current high-level status (e.g., *"Hermes has been processing your request for 12 seconds."*).
 
 ---
 
-## 12. BACKGROUND TASK & RE-SUMMON BEHAVIOR
+## 12. BACKGROUND TASK LIFECYCLE
 
-### 12.1 Panel Visibility Independence
-- Hiding the floating NSPanel (`Esc` or `⌥ Space`) updates `AppState.panelVisibility` to `.hidden`.
-- `TaskManager`, `HermesService`, and child `Process` instances continue execution in the background uninterrupted.
+### 12.1 Panel Independence
+`TaskManager` operates independently of `PanelManager`.
+- If the user closes the panel (`Esc` or `⌥ Space`), `PanelManager.hidePanel()` sets UI visibility to `.hidden`.
+- The background `TaskSession` and child `Process` continue execution uninterrupted.
 
-### 12.2 Re-Summon Binding
-When the user presses `⌥ Space` to re-summon Roger while a background task is active:
-- **If `.working`**: Displays subtle activity indicator and elapsed time with `[ Stop Work ]`.
-- **If `.waitingForClarification` / `.waitingForConfirmation`**: Immediately displays the active prompt card and arms `SpeechManager` for user input.
-- **If `.completed`**: Displays final result card with copy / TTS action buttons.
-
----
-
-## 13. UPDATED SECURITY, PRIVACY & CANCELLATION MODEL
-
-### 13.1 Scoped Cancellation Rules
-- Emergency Stop or user cancellation invokes `HermesCLITransport.cancelCurrentRequest()`.
-- Cancellation is scoped strictly to the active Roger-owned process group:
-  1. `proc.terminate()`
-  2. `kill(-pid, SIGTERM)` & `kill(pid, SIGTERM)`
-  3. 200ms grace period Task.sleep
-  4. If process is still running: `kill(-pid, SIGKILL)` & `kill(pid, SIGKILL)`
-- **Zero Global Process Terminations**: `killall hermes` or `pkill` is never used.
+### 12.2 Re-Summoning & Notification
+- When `⌥ Space` is pressed while a task is running in the background, `PanelContentView` inspects `TaskManager.activeSnapshot` and immediately presents the active `working` or `waitingForClarification` interface.
+- Upon background task completion, Roger can emit an audio completion chime or update the menu bar icon badge.
 
 ---
 
-## 14. UI CONTRACT FOR THE CONVERSATIONAL LAYER
+## 13. CANCELLATION & EMERGENCY STOP
 
-`PanelContentView` binds to `TaskManager.activeSnapshot` without redesigning Roger's approved visual identity:
-
-- **`working` State**: Top header shows status dot; main view shows activity indicator, elapsed time, activity summary, and `[ Stop Work ]` button.
-- **`waitingForClarification` State**: Main view shows Hermes question, mic ring active, and text fallback option.
-- **`waitingForConfirmation` State**: Main view shows confirmation question with `[ Allow ]` and `[ Cancel ]` buttons.
-- **`waitingForPermission` State**: Main view shows OS permission explanation with `[ Open System Settings ]` button.
-- **`completed` State**: Main view displays final result text with `[ Read Aloud ]`, `[ Copy ]`, and `[ Ask Again ]`.
-
----
-
-## 15. VOICE INTERACTION CONTRACT
-
-1. **Non-Blocking Acknowledgement**: Spoken immediately on task submission concurrently with background task launch.
-2. **Local Status Interruption**: Intercepts status queries locally without stopping Hermes.
-3. **Turn-Taking**: Prompts in `waitingForClarification` automatically arm `SpeechManager` listening upon TTS completion.
-4. **No Excessive Voice Output**: Progress updates are silent in UI; voice is reserved for acknowledgements, prompts, completions, and user-initiated status queries.
+### 13.1 Scoped Cancellation Mechanics
+When Emergency Stop or user cancellation is triggered:
+1. `SpeechManager.stopListeningImmediately()` halts audio capture.
+2. `SpeechOutputService.stopSpeaking()` interrupts active TTS playback.
+3. `TaskManager.cancelActiveTask()` calls `HermesService.cancelCurrentRequest()`.
+4. `HermesCLITransport` sends SIGTERM to the process group `-PID`, followed by 200ms grace period and SIGKILL if required.
+5. `TaskSession` state updates to `.cancelled`.
+6. UI transitions cleanly to `.idle`.
 
 ---
 
-## 16. FAILURE HANDLING
+## 14. CONCURRENCY & STALE CALLBACK PROTECTION
 
-| Failure Mode | Detection | System Recovery |
+### 14.1 Dual-UUID Guard Pattern
+Every task execution step is validated against two UUID tokens:
+1. `task.id` (UUID): Identifies the overall user task session.
+2. `generationId` (UUID): Identifies the specific execution iteration / TTS request.
+
+```swift
+guard currentTaskId == task.id && currentGenerationId == generation else {
+    print("[TaskManager] Stale callback ignored.")
+    return
+}
+```
+
+This guarantees that late-arriving output from a cancelled or previous task cannot mutate the state of a newer task.
+
+---
+
+## 15. UI DATA CONTRACT
+
+`PanelContentView` binds dynamically to `TaskManager.activeSnapshot`:
+
+- **State `.working`**: Displays subtle activity indicator, elapsed time, current `activitySummary`, and prominent `[ Stop Work ]` button.
+- **State `.waitingForClarification` / `.waitingForConfirmation`**: Displays Hermes prompt text prominently, highlights microphone ring for voice input, and provides action buttons (`[ Allow ]` / `[ Cancel ]` or `[ Speak Reply ]`).
+- **State `.completed`**: Displays final response text with copy and TTS action buttons.
+
+---
+
+## 16. VOICE INTERACTION CONTRACT
+
+1. **Immediate Acknowledgement**: Spoken within < 200ms of user command completion.
+2. **Status Interruption**: Status queries answer immediately without stopping background work.
+3. **Conversational Turn-Taking**: Clarification prompts automatically arm `SpeechManager` listening upon TTS completion.
+4. **No Excessive Chatter**: Routine progress updates update UI silently; voice output is reserved for acknowledgements, prompts, completions, and explicit user queries.
+
+---
+
+## 17. FAILURE HANDLING
+
+| Failure Mode | Detection | Recovery / Fallback |
 | :--- | :--- | :--- |
-| Hermes process crash | Non-zero exit code | Transition to `.failed`, display error card, speak failure summary. |
-| ElevenLabs TTS failure | Network/API error | Automatically fall back to local `AppleSpeechProvider`. |
-| Mic permission denied | `AVCaptureDevice` denied | Display permission card with fallback to Type Mode. |
-| Stale callback emission | UUID mismatch check | Silently discard event; task state preserved. |
-| Session resume failure | Hermes CLI error on `--resume` | Reset session ID and offer fresh execution. |
+| Hermes process crash (exit code != 0) | `terminationStatus != 0` in `HermesCLITransport` | Transition `TaskSession` to `.failed`, display error, speak brief failure notice. |
+| ElevenLabs API failure | Network error / HTTP error | `SpeechOutputService` automatically falls back to local `AppleSpeechProvider`. |
+| Mic permission revoked | `AVCaptureDevice` access check | Surface permission error card with button to switch to Type Mode. |
+| Stale process output | UUID mismatch check | Silently drop stale events; process isolated. |
+| Session resume invalid | Hermes CLI error on `--resume` | Clear session ID, retry query as fresh session. |
 
 ---
 
-## 17. UPDATED TESTING STRATEGY (30 EXPLICIT SCENARIOS)
+## 18. SECURITY & PRIVACY
 
-The test target must implement automated tests for all 30 scenarios:
-
-1. `testTaskStartsImmediatelyWithoutWaitingForTTS()`
-2. `testElevenLabsAcknowledgementSuccess()`
-3. `testElevenLabsAcknowledgementFailureAppleFallback()`
-4. `testAcknowledgementFailureDoesNotCancelHermes()`
-5. `testStatusQueryWhileHermesIsWorking()`
-6. `testMultipleStatusQueriesWhileHermesContinues()`
-7. `testStopCommandWhileHermesIsWorking()`
-8. `testRepeatedStopCommandsAreIdempotent()`
-9. `testClarificationPromptDetection()`
-10. `testClarificationAnswerResumesCorrectSession()`
-11. `testConfirmationPromptDetection()`
-12. `testConfirmationApprovalResumesCorrectSession()`
-13. `testConfirmationRejectionHandling()`
-14. `testPermissionRequiredStateTransition()`
-15. `testPermissionGrantedRecovery()`
-16. `testPermissionDeniedRecovery()`
-17. `testPanelHiddenWhileHermesContinues()`
-18. `testPanelReopenedWhileHermesIsWorking()`
-19. `testOldHermesOutputCannotMutateNewTaskSession()`
-20. `testNewTaskOverrideCancelsActiveTask()`
-21. `testHermesProducesNoIntermediateOutputFallback()`
-22. `testHermesProducesUnstructuredIntermediateOutput()`
-23. `testHermesProcessExitsUnexpectedly()`
-24. `testHermesSessionResume()`
-25. `testEmergencyStopTerminatesCorrectProcessGroupOnly()`
-26. `testApplicationShutdownCancelsChildProcessesSafely()`
-27. `testSequentialConversationalTasks()`
-28. `testVoiceToStatusToVoiceToCompletionFlow()`
-29. `testVoiceClarificationToResumeToCompletionFlow()`
-30. `testEndToEndConversationalLifecycle()`
+1. **Process Isolation**: Only child processes spawned by Roger's `HermesCLITransport` instance are tracked and terminated.
+2. **No Persistent Screen Capture**: Ephemeral screen context is passed only when explicitly authorized by the user per command.
+3. **Local Token Security**: API keys (ElevenLabs, Hermes) remain in system keychain / environment variables without disk logging.
 
 ---
 
-## 18. UPDATED PHASE PLAN
+## 19. MIGRATION PLAN
+
+Implementation must proceed in strict, isolated phases:
 
 ```
-┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐    ┌──────────┐
-│ PHASE 0  │───►│ PHASE A  │───►│ PHASE B  │───►│ PHASE C  │───►│ PHASE D  │───►│ PHASE E  │───►│ PHASE F  │
-└──────────┘    └──────────┘    └──────────┘    └──────────┘    └──────────┘    └──────────┘    └──────────┘
-  Empirical       Task Data       Async Pipe     TaskManager     IntentRouter    Clarify /       UI & Voice
-  Hermes Audit    Models          Streaming      Engine          & ACK Engine    Permission      Integration
+┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐
+│ Phase A │───►│ Phase B │───►│ Phase C │───►│ Phase D │───►│ Phase E │
+└─────────┘    └─────────┘    └─────────┘    └─────────┘    └─────────┘
+  Task Data      Async CLI       Task          Intent        UI / Voice
+  Models &       Streaming     Manager &       Router &      Integration
+  State Engine                Execution      Acknowledge   & Testing
 ```
 
-- **PHASE 0 (MANDATORY PREREQUISITE)**: Conduct empirical audit of `hermes chat` CLI stdout/stderr/buffering. Record exact output formats before writing parser code.
-- **PHASE A**: Implement `TaskSession`, `TaskSnapshot`, `TaskState`, `TaskEvent` models in `RogerCore`.
-- **PHASE B**: Implement verified asynchronous `AsyncStream` pipe reading in `HermesCLITransport` & `HermesStreamParser`.
-- **PHASE C**: Implement non-blocking `TaskManager` state engine and dual-UUID protections.
-- **PHASE D**: Implement `IntentRouter` and parallel `AcknowledgementEngine`.
-- **PHASE E**: Implement Clarification, Confirmation, and OS Permission routing.
-- **PHASE F**: Wire `TaskManager` into `AppState`, `PanelContentView`, and `AppDelegate`.
-- **PHASE G**: Execute 30-scenario regression test suite.
+- **Phase A**: Add `TaskSession`, `TaskSnapshot`, `TaskState`, `TaskEvent` models to `RogerCore`.
+- **Phase B**: Add `AsyncStream` output reading to `HermesCLITransport` & `HermesStreamParser`.
+- **Phase C**: Implement `TaskManager` and task state machine in `RogerCore`.
+- **Phase D**: Build `IntentRouter` and `AcknowledgementEngine`.
+- **Phase E**: Wire `TaskManager` into `AppState`, `PanelContentView`, and `AppDelegate`.
+- **Phase F**: Full test suite execution and validation.
 
 ---
 
-## 19. FILE-BY-FILE CHANGE PLAN
+## 20. TESTING STRATEGY
+
+The following 20 test cases must be implemented in the test target:
+
+1. `testTaskSessionInitialization()`
+2. `testImmediateAcknowledgementGeneration()`
+3. `testHermesAsyncStreamOutput()`
+4. `testTaskCompletionLifecycle()`
+5. `testTaskFailureHandling()`
+6. `testStatusQueryLocalIntercept()`
+7. `testCancellationSIGTERMSequence()`
+8. `testRepeatedCancellationIdempotency()`
+9. `testClarificationPromptParsing()`
+10. `testClarificationVoiceAnswerRouting()`
+11. `testConfirmationPromptParsing()`
+12. `testConfirmationApprovalRouting()`
+13. `testStaleCallbackUUIDRejection()`
+14. `testNewTaskOverridesActiveTask()`
+15. `testBackgroundExecutionWhenPanelHidden()`
+16. `testPanelReSummonBindsActiveTask()`
+17. `testTTSFallbackOnPrimaryFailure()`
+18. `testSequentialMultiTaskExecution()`
+19. `testLongRunningTaskTimeoutHandling()`
+20. `testApplicationShutdownCancelsActiveProcesses()`
+
+---
+
+## 21. FILE-BY-FILE CHANGE PLAN
 
 ### New Files to Create:
 - `RogerCore/Tasks/TaskSession.swift`
@@ -458,50 +548,51 @@ The test target must implement automated tests for all 30 scenarios:
 - `Tests/ConversationalAgentTests.swift`
 
 ### Existing Files to Modify:
-- `RogerCore/Hermes/HermesTransport.swift` (Add stream method protocol)
+- `RogerCore/Hermes/HermesTransport.swift` (Add stream protocol method)
 - `RogerCore/Hermes/HermesCLITransport.swift` (Implement `AsyncStream` reading)
 - `RogerCore/Hermes/HermesService.swift` (Integrate task streaming)
-- `Core/AppState.swift` (Expose `TaskSnapshot` binding)
-- `UI/PanelManager.swift` (Decouple window lifecycle from task engine)
-- `UI/Views/PanelContentView.swift` (Bind UI controls to `TaskSnapshot`)
+- `Core/AppState.swift` (Expose active `TaskSnapshot` binding)
+- `UI/PanelManager.swift` (Decouple window lifecycle from task lifecycle)
+- `UI/Views/PanelContentView.swift` (Bind UI to `TaskSnapshot`)
 
 ---
 
-## 20. RISKS & TRADEOFFS
+## 22. RISKS & TRADEOFFS
 
-1. **Unbuffered CLI Output Dependency**: If Hermes CLI blocks stdout until completion, line streaming will behave as batch completion. *Mitigation*: Handled gracefully by Phase 0 empirical audit and truthfulness fallback rules.
-2. **Audio Feedback Loop**: Listening during status output could capture speaker audio. *Mitigation*: Duck audio input during active TTS playback.
-
----
-
-## 21. FUTURE COMPATIBILITY
-
-- **Multi-Task Queuing**: Unique `TaskSession` UUIDs enable future `[TaskSession]` queue management without breaking changes.
-- **Tool Confirmation UI**: `waitingForConfirmation` state natively supports future graphical approval dialogs.
+1. **CLI Output Parsing Fragility**: If Hermes CLI changes text output formatting, line parsing could miss progress markers. *Mitigation*: Fall back gracefully to generic `.working` state if specific markers are missing.
+2. **Speech Recognition Collisions**: Listening while TTS speaks status could pick up speaker output. *Mitigation*: Mute mic input or apply audio ducking during active TTS speech.
 
 ---
 
-## 22. QUESTIONS / UNKNOWNS
+## 23. FUTURE COMPATIBILITY
 
-- *Phase 0 Dependency*: Final parser regex patterns are blocked until Phase 0 empirical audit data is collected.
+- **Multi-Task Queuing**: The `TaskSession` model uses unique UUIDs, allowing `TaskManager` to manage an array `[TaskSession]` in future v2 releases without breaking changes.
+- **Tool Approval UI**: State machine `.waitingForConfirmation` directly supports future graphical permission popups for sensitive file or system actions.
 
 ---
 
-## 23. FINAL IMPLEMENTATION READINESS CHECKLIST
+## 24. QUESTIONS / UNKNOWNS
 
-- [x] Execute Phase 0 empirical audit of `hermes chat` CLI (COMPLETED — see ROGER_HERMES_CLI_EMPIRICAL_AUDIT.md).
-- [ ] Implement `TaskSession` and `TaskState` models.
-- [ ] Implement non-blocking `TaskManager` engine.
-- [ ] Implement `IntentRouter` local status interception.
-- [ ] Wire parallel `AcknowledgementEngine` (non-blocking).
-- [ ] Wire Clarification, Confirmation, and OS Permission routing.
-- [ ] Pass all 30 automated test scenarios.
+- *Verification Needed*: Confirm exact stdout/stderr buffer behavior when `hermes chat` runs with unbuffered output pipes.
+
+---
+
+## 25. FINAL IMPLEMENTATION CHECKLIST
+
+- [ ] Verify `HermesCLITransport` non-blocking pipe streaming.
+- [ ] Implement `TaskSession` and `TaskState` data structures.
+- [ ] Implement `TaskManager` state machine transitions.
+- [ ] Implement `IntentRouter` utterance classification.
+- [ ] Wire immediate acknowledgement engine to `SpeechOutputService`.
+- [ ] Wire status query interception.
+- [ ] Validate panel hiding / background execution.
+- [ ] Pass all 20 automated unit and integration tests.
 
 ---
 
 ## IMPLEMENTATION READINESS
 
-- **Status**: **PHASE 0 COMPLETED — READY FOR PHASE A**
-- **What Must Be Verified Before Execution**: Phase 0 empirical audit complete. Implementer can proceed directly to Phase A (Task data models).
-- **Assumptions That Must NOT Be Made**: Do NOT assume Hermes emits specific progress syntax or line-buffered output; follow empirical findings in ROGER_HERMES_CLI_EMPIRICAL_AUDIT.md.
-- **Recommended Implementation Order**: Phase A → Phase B → Phase C → Phase D → Phase E → Phase F → Phase G.
+- **Status**: **READY FOR IMPLEMENTATION**
+- **What Must Be Verified Before Execution**: Confirm `hermes` CLI path and pipe buffer behavior.
+- **Assumptions That Must NOT Be Made**: Do not assume `hermes` CLI outputs structured JSON by default; parser must handle standard text stream gracefully.
+- **Recommended Implementation Order**: Phase A → Phase B → Phase C → Phase D → Phase E → Phase F.

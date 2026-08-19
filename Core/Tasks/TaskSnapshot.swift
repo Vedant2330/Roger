@@ -13,6 +13,7 @@ public struct TaskSnapshot: Sendable, Equatable {
     public let clarificationPrompt: String?
     public let confirmationPrompt: String?
     public let permissionDescription: String?
+    public let warningDescription: String?
     public let resultText: String?
     public let errorText: String?
 
@@ -32,6 +33,7 @@ public struct TaskSnapshot: Sendable, Equatable {
         clarificationPrompt: String? = nil,
         confirmationPrompt: String? = nil,
         permissionDescription: String? = nil,
+        warningDescription: String? = nil,
         resultText: String? = nil,
         errorText: String? = nil
     ) {
@@ -46,6 +48,7 @@ public struct TaskSnapshot: Sendable, Equatable {
         self.clarificationPrompt = clarificationPrompt
         self.confirmationPrompt = confirmationPrompt
         self.permissionDescription = permissionDescription
+        self.warningDescription = warningDescription
         self.resultText = resultText
         self.errorText = errorText
     }
@@ -63,6 +66,7 @@ public struct TaskSnapshot: Sendable, Equatable {
             clarificationPrompt: session.clarificationPrompt,
             confirmationPrompt: session.confirmationPrompt,
             permissionDescription: session.permissionDescription,
+            warningDescription: session.warningDescription,
             resultText: session.resultText,
             errorText: session.errorText
         )

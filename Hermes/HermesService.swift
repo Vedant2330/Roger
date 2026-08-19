@@ -53,6 +53,45 @@ public final class HermesService {
         return response
     }
 
+    /// Stream lifecycle events for a Hermes request asynchronously.
+    public func streamRequest(_ query: String, taskID: UUID? = nil) -> AsyncStream<HermesTransportEvent> {
+        cancelActiveTaskInternal()
+
+        let generation = UUID()
+        currentGenerationId = generation
+        isProcessing = true
+
+        let stream = transport.streamRequest(query, sessionId: currentSessionId, taskID: taskID)
+
+        return AsyncStream { continuation in
+            Task {
+                for await event in stream {
+                    guard currentGenerationId == generation else {
+                        continuation.yield(.cancelled)
+                        break
+                    }
+
+                    switch event {
+                    case .sessionIdDiscovered(let id):
+                        currentSessionId = id
+                    case .completed(let response):
+                        if let id = response.sessionId {
+                            currentSessionId = id
+                        }
+                        isProcessing = false
+                    case .cancelled, .failed:
+                        isProcessing = false
+                    default:
+                        break
+                    }
+
+                    continuation.yield(event)
+                }
+                continuation.finish()
+            }
+        }
+    }
+
     /// Cancel the current in-flight request and stop owned Hermes processes.
     public func cancelCurrentRequest() async {
         cancelActiveTaskInternal()

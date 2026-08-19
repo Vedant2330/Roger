@@ -139,6 +139,266 @@
             "target": "RogerTaskModelTest",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release RogerTaskModelTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerAsyncTransportTest",
+            "target": "RogerAsyncTransportTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerAsyncTransportTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerAsyncTransportTest",
+            "target": "RogerAsyncTransportTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerAsyncTransportTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerTaskManagerTest",
+            "target": "RogerTaskManagerTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerTaskManagerTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerTaskManagerTest",
+            "target": "RogerTaskManagerTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerTaskManagerTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerIntentRouterTest",
+            "target": "RogerIntentRouterTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerIntentRouterTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerIntentRouterTest",
+            "target": "RogerIntentRouterTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerIntentRouterTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerConversationControllerTest",
+            "target": "RogerConversationControllerTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerConversationControllerTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerConversationControllerTest",
+            "target": "RogerConversationControllerTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerConversationControllerTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerClarificationRoutingTest",
+            "target": "RogerClarificationRoutingTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerClarificationRoutingTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerClarificationRoutingTest",
+            "target": "RogerClarificationRoutingTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerClarificationRoutingTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerConfirmationRoutingTest",
+            "target": "RogerConfirmationRoutingTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerConfirmationRoutingTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerConfirmationRoutingTest",
+            "target": "RogerConfirmationRoutingTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerConfirmationRoutingTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPermissionRoutingTest",
+            "target": "RogerPermissionRoutingTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPermissionRoutingTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPermissionRoutingTest",
+            "target": "RogerPermissionRoutingTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPermissionRoutingTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPhaseFIntegrationTest",
+            "target": "RogerPhaseFIntegrationTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPhaseFIntegrationTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPhaseFIntegrationTest",
+            "target": "RogerPhaseFIntegrationTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPhaseFIntegrationTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerTimeoutWarningTest",
+            "target": "RogerTimeoutWarningTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerTimeoutWarningTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerTimeoutWarningTest",
+            "target": "RogerTimeoutWarningTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerTimeoutWarningTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerKokoroTest",
+            "target": "RogerKokoroTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerKokoroTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerKokoroTest",
+            "target": "RogerKokoroTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerKokoroTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerConversationalEngineTest",
+            "target": "RogerConversationalEngineTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerConversationalEngineTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerConversationalEngineTest",
+            "target": "RogerConversationalEngineTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerConversationalEngineTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerSmokeTest",
+            "target": "RogerSmokeTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerSmokeTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerSmokeTest",
+            "target": "RogerSmokeTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerSmokeTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPhaseG2Test",
+            "target": "RogerPhaseG2Test",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPhaseG2Test"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPhaseG2Test",
+            "target": "RogerPhaseG2Test",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPhaseG2Test"
         }
     ]
 }

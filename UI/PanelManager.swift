@@ -6,11 +6,21 @@ import RogerCore
 public final class PanelManager: NSObject, NSWindowDelegate {
     private let appState: AppState
     private let hermesService: HermesService
+    private let taskManager: TaskManager
+    private let conversationController: ConversationController
     private var panel: NSPanel?
 
-    public init(appState: AppState, hermesService: HermesService) {
+    public init(
+        appState: AppState,
+        hermesService: HermesService,
+        taskManager: TaskManager? = nil,
+        conversationController: ConversationController? = nil
+    ) {
         self.appState = appState
         self.hermesService = hermesService
+        let tm = taskManager ?? TaskManager(hermesService: hermesService)
+        self.taskManager = tm
+        self.conversationController = conversationController ?? ConversationController(taskManager: tm)
         super.init()
         Task { await hermesService.checkAvailability() }
         setupPanel()
@@ -110,6 +120,8 @@ public final class PanelManager: NSObject, NSWindowDelegate {
             rootView: PanelContentView(
                 appState: appState,
                 hermesService: hermesService,
+                taskManager: taskManager,
+                conversationController: conversationController,
                 onDismiss: { [weak self] in self?.hidePanel() },
                 onResize: { [weak self] newSize in self?.updatePanelSize(newSize) }
             )

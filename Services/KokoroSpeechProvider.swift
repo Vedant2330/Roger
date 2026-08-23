@@ -8,6 +8,7 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
 
     private let stateLock = NSLock()
     private let ipcLock = NSLock()
+    private var isCancelled = false
     private var activeAudioPlayer: AVAudioPlayer?
     private var activeTempFileURL: URL?
     private var activeFinishCallback: (@Sendable () -> Void)?
@@ -22,6 +23,10 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
 
     public func speak(_ text: String, onFinish: (@Sendable () -> Void)?) async throws {
         await stop()
+
+        stateLock.withLock {
+            self.isCancelled = false
+        }
 
         let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else {
@@ -56,6 +61,12 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
             return try readResponse(from: stdout, expectedRequestId: requestId)
         }
 
+        let isStale = stateLock.withLock { self.isCancelled }
+        if isStale {
+            print("[TTS] Kokoro generation completed after cancellation — discarding audio payload")
+            return
+        }
+
         guard status == 0 else {
             let errorMsg = String(data: payload, encoding: .utf8) ?? "Unknown error"
             throw SpeechProviderError.networkError("Kokoro: \(errorMsg)")
@@ -76,10 +87,19 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
                 player.delegate = self
                 player.prepareToPlay()
 
-                self.stateLock.withLock {
+                let wasCancelled = self.stateLock.withLock { () -> Bool in
+                    if self.isCancelled { return true }
                     self.activeAudioPlayer = player
                     self.activeTempFileURL = tempURL
                     self.activeFinishCallback = onFinish
+                    return false
+                }
+
+                if wasCancelled {
+                    Self.cleanupTempFile(at: tempURL)
+                    print("[TTS] Kokoro audio player cancelled before playback start — discarding")
+                    continuation.resume()
+                    return
                 }
 
                 guard player.play() else {
@@ -99,6 +119,7 @@ public final class KokoroSpeechProvider: NSObject, SpeechProvider, AVAudioPlayer
 
     public func stop() async {
         let (player, tempURL) = stateLock.withLock { () -> (AVAudioPlayer?, URL?) in
+            self.isCancelled = true
             let player = self.activeAudioPlayer
             let tempURL = self.activeTempFileURL
 

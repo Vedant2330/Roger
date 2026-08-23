@@ -54,14 +54,14 @@ enum PhaseG2Tests {
     static func testOmniRouteConfigurationDefaults() async {
         print("\n1. Testing OmniRoute Base URL and Model Configuration Defaults...")
         let gateway = DefaultOmniRouteGateway()
-        assert(gateway.apiURL.absoluteString == "http://localhost:20128/v1/chat/completions", "Base URL defaults to http://localhost:20128/v1/chat/completions")
+        assert(gateway.apiURL.absoluteString == "http://127.0.0.1:20128/v1/chat/completions", "Base URL defaults to http://127.0.0.1:20128/v1/chat/completions")
         assert(gateway.modelName == "auto/claude-opus", "Model defaults to auto/claude-opus")
-        print("   [PASSED] Base URL (http://localhost:20128/v1/chat/completions) and Model (auto/claude-opus) verified.")
+        print("   [PASSED] Base URL (http://127.0.0.1:20128/v1/chat/completions) and Model (auto/claude-opus) verified.")
     }
 
     @MainActor
     static func testOmniRouteRealLocalConnectivityAndParsing() async {
-        print("\n2. Testing Real Local OmniRoute Server (http://localhost:20128/v1) with auto/claude-opus...")
+        print("\n2. Testing Real Local OmniRoute Server (http://127.0.0.1:20128/v1) with auto/claude-opus...")
         let gateway = DefaultOmniRouteGateway()
         let request = ConversationRequest(userInput: "Hello Roger")
         do {
@@ -166,12 +166,12 @@ enum PhaseG2Tests {
             ConversationDecision(
                 intent: .executionTaskProposal,
                 conversationalResponse: "On it, sir. I'm working on that now.",
-                proposedAction: .taskExecution(goal: "Create a folder on my desktop")
+                proposedAction: .taskExecution(goal: "Create a folder on my desktop named G2Test")
             )
         }
         let controller = ConversationController(taskManager: taskManager, omniRouteGateway: gateway)
 
-        let response = await controller.handleUserInput("Create a folder on my desktop")
+        let response = await controller.handleUserInput("Create a folder on my desktop named G2Test")
         assert(response.text == "On it, sir. I'm working on that now.")
         if case .taskStarted(let taskID) = response.action {
             assert(taskID == taskManager.activeSnapshot?.taskID)
@@ -348,7 +348,7 @@ enum PhaseG2Tests {
         }
         let controller = ConversationController(taskManager: taskManager, omniRouteGateway: gateway)
 
-        let response = await controller.handleUserInput("Can you create a folder on my desktop?")
+        let response = await controller.handleUserInput("Can you create a folder on my desktop named PhaseG2Folder?")
         assert(response.text == "On it, sir.")
         if case .taskStarted(let taskID) = response.action {
             assert(taskID == taskManager.activeSnapshot?.taskID)

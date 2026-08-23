@@ -7,11 +7,10 @@ struct PanelContentView: View {
     let hermesService: HermesService
     let taskManager: TaskManager
     let conversationController: ConversationController
+    let voiceController: VoiceInteractionController?
     let onDismiss: () -> Void
     let onResize: (CGSize) -> Void
 
-    @State private var speechManager = SpeechManager()
-    @State private var speechOutputService = SpeechOutputService()
     @FocusState private var isInputFocused: Bool
 
     init(
@@ -19,6 +18,7 @@ struct PanelContentView: View {
         hermesService: HermesService,
         taskManager: TaskManager? = nil,
         conversationController: ConversationController? = nil,
+        voiceController: VoiceInteractionController? = nil,
         onDismiss: @escaping () -> Void,
         onResize: @escaping (CGSize) -> Void
     ) {
@@ -26,7 +26,13 @@ struct PanelContentView: View {
         self.hermesService = hermesService
         let tm = taskManager ?? TaskManager(hermesService: hermesService)
         self.taskManager = tm
-        self.conversationController = conversationController ?? ConversationController(taskManager: tm)
+        let cc = conversationController ?? ConversationController(taskManager: tm)
+        self.conversationController = cc
+        self.voiceController = voiceController ?? VoiceInteractionController(
+            appState: appState,
+            conversationController: cc,
+            taskManager: tm
+        )
         self.onDismiss = onDismiss
         self.onResize = onResize
     }
@@ -126,20 +132,17 @@ struct PanelContentView: View {
             .frame(width: 110)
             .onChange(of: appState.mode) { _, newMode in
                 if newMode == .text {
-                    speechManager.stopListeningImmediately()
-                    speechOutputService.stopSpeaking()
+                    voiceController?.cancel()
                     appState.viewState = .idle
                     isInputFocused = true
-                } else if newMode == .voice && appState.panelVisibility == .visible {
-                    startVoiceListening()
                 }
             }
 
             // Voice Output Toggle
             Button {
                 appState.voiceOutputEnabled.toggle()
-                if !appState.voiceOutputEnabled && speechOutputService.isSpeaking {
-                    speechOutputService.stopSpeaking()
+                if !appState.voiceOutputEnabled {
+                    voiceController?.stopSpeaking()
                 }
             } label: {
                 Image(systemName: appState.voiceOutputEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
@@ -158,7 +161,7 @@ struct PanelContentView: View {
 
     @ViewBuilder
     private var mainContent: some View {
-        if let permError = speechManager.permissionError, appState.mode == .voice {
+        if let permError = voiceController?.speechManager.permissionError, appState.mode == .voice {
             permissionErrorView(permError)
         } else if let active = taskManager.activeSnapshot, active.state == .working {
             // TaskSnapshot.state == .working takes VISUAL PRIORITY!
@@ -172,16 +175,18 @@ struct PanelContentView: View {
             switch appState.viewState {
             case .listening:
                 ListeningView(
-                    transcript: speechManager.transcript,
-                    audioLevel: speechManager.audioLevel,
+                    transcript: voiceController?.speechManager.transcript ?? "",
+                    audioLevel: voiceController?.speechManager.audioLevel ?? 0.0,
                     onSwitchToText: {
                         appState.switchToTextMode()
                     },
                     onSubmitTranscript: {
-                        let text = speechManager.transcript
-                        speechManager.stopListeningAndSubmit()
-                        if !text.isEmpty {
-                            processQuery(text)
+                        if let vc = voiceController {
+                            let text = vc.speechManager.transcript
+                            vc.handleOptionKeyUp()
+                            if !text.isEmpty && vc.state == .idle {
+                                processQuery(text)
+                            }
                         }
                     }
                 )
@@ -207,7 +212,7 @@ struct PanelContentView: View {
                         responseText: appState.responseText,
                         speakingText: text,
                         onStop: {
-                            speechOutputService.stopSpeaking()
+                            voiceController?.stopSpeaking()
                             appState.viewState = .response(text: appState.responseText)
                         }
                     )
@@ -216,17 +221,16 @@ struct PanelContentView: View {
             case .response(let text):
                 let isConfirmation = taskManager.activeSnapshot?.state == .waitingForConfirmation
                 let warning = taskManager.activeSnapshot?.warningDescription
+                let displayText = appState.responseText.isEmpty ? text : appState.responseText
                 RogerResponseView(
-                    responseText: text,
+                    responseText: displayText,
                     warningDescription: warning,
                     onSpeak: {
-                        speakResponse(text)
+                        speakResponse(displayText)
                     },
                     onNewRequest: {
-                        if appState.mode == .voice {
-                            startVoiceListening()
-                        } else {
-                            appState.viewState = .idle
+                        appState.viewState = .idle
+                        if appState.mode == .text {
                             isInputFocused = true
                         }
                     },
@@ -271,7 +275,7 @@ struct PanelContentView: View {
             HStack {
                 Button {
                     appState.switchToVoiceMode()
-                    startVoiceListening()
+                    appState.viewState = .idle
                 } label: {
                     Label("Voice mode", systemImage: "mic.fill")
                         .font(.caption)
@@ -337,10 +341,8 @@ struct PanelContentView: View {
 
             Button("Try Again") {
                 appState.errorMessage = nil
-                if appState.mode == .voice {
-                    startVoiceListening()
-                } else {
-                    appState.viewState = .idle
+                appState.viewState = .idle
+                if appState.mode == .text {
                     isInputFocused = true
                 }
             }
@@ -352,82 +354,7 @@ struct PanelContentView: View {
 
     // MARK: - Actions & Concurrency
 
-    private func setupTaskManagerObserver() {
-        taskManager.onEvent = { event in
-            Task { @MainActor in
-                let snap = self.taskManager.activeSnapshot
-                switch event {
-                case .completedWithWarning(_, let warning, let resultText):
-                    let rogerResp = ResponseComposer.compose(input: .taskCompletedWithWarning(warning: warning, resultText: resultText, snapshot: snap))
-                    self.appState.responseText = rogerResp.displayText
-                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
-                        self.speakResponse(rogerResp.spokenText)
-                    } else if rogerResp.shouldDisplay {
-                        self.appState.viewState = .response(text: rogerResp.displayText)
-                    }
-
-                case .completed(_, let resultText):
-                    let rogerResp = ResponseComposer.compose(input: .taskCompleted(resultText: resultText, snapshot: snap))
-                    self.appState.responseText = rogerResp.displayText
-                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
-                        self.speakResponse(rogerResp.spokenText)
-                    } else if rogerResp.shouldDisplay {
-                        self.appState.viewState = .response(text: rogerResp.displayText)
-                    }
-
-                case .failed(_, let errorText):
-                    let rogerResp = ResponseComposer.compose(input: .taskFailed(errorText: errorText, snapshot: snap))
-                    self.appState.errorMessage = rogerResp.displayText
-                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
-                        self.speakResponse(rogerResp.spokenText)
-                    } else if rogerResp.shouldDisplay {
-                        self.appState.viewState = .error(message: rogerResp.displayText)
-                    }
-
-                case .clarificationRequested(_, let prompt):
-                    let rogerResp = ResponseComposer.compose(input: .clarificationPrompt(prompt: prompt, snapshot: snap))
-                    self.appState.responseText = rogerResp.displayText
-                    self.appState.viewState = .response(text: rogerResp.displayText)
-                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
-                        self.speakResponse(rogerResp.spokenText) {
-                            Task { @MainActor in
-                                if self.appState.mode == .voice {
-                                    self.startVoiceListening()
-                                }
-                            }
-                        }
-                    }
-
-                case .confirmationRequested(_, let prompt):
-                    let rogerResp = ResponseComposer.compose(input: .confirmationPrompt(prompt: prompt, snapshot: snap))
-                    self.appState.responseText = rogerResp.displayText
-                    self.appState.viewState = .response(text: rogerResp.displayText)
-                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
-                        self.speakResponse(rogerResp.spokenText) {
-                            Task { @MainActor in
-                                if self.appState.mode == .voice {
-                                    self.startVoiceListening()
-                                }
-                            }
-                        }
-                    }
-
-                case .permissionRequired(_, let desc):
-                    let rogerResp = ResponseComposer.compose(input: .permissionRequired(description: desc, snapshot: snap))
-                    self.appState.viewState = .error(message: rogerResp.displayText)
-                    if self.appState.voiceOutputEnabled && rogerResp.shouldSpeak {
-                        self.speakResponse(rogerResp.spokenText)
-                    }
-
-                default:
-                    break
-                }
-            }
-        }
-    }
-
     private func onPanelAppear() {
-        setupTaskManagerObserver()
         Task {
             await hermesService.checkAvailability()
             if let active = taskManager.activeSnapshot {
@@ -458,16 +385,11 @@ struct PanelContentView: View {
                         appState.viewState = .error(message: err)
                     }
                 case .idle, .cancelled:
-                    if appState.mode == .voice {
-                        startVoiceListening()
-                    } else {
-                        appState.viewState = .idle
+                    if appState.mode == .text {
                         isInputFocused = true
                     }
                 }
-            } else if appState.mode == .voice && hermesService.isAvailable {
-                startVoiceListening()
-            } else {
+            } else if appState.mode == .text {
                 isInputFocused = true
             }
         }
@@ -475,18 +397,16 @@ struct PanelContentView: View {
 
     private func onPanelHide() {
         // Hiding the panel does NOT cancel background tasks; only stops local voice listening & TTS
-        speechManager.stopListeningImmediately()
-        speechOutputService.stopSpeaking()
+        voiceController?.cancel()
     }
 
     private func handleEscapeKey() {
         if appState.isProcessing {
             emergencyStop()
-        } else if speechManager.isListening {
-            speechManager.stopListeningImmediately()
-            appState.viewState = .idle
-        } else if speechOutputService.isSpeaking {
-            speechOutputService.stopSpeaking()
+        } else if voiceController?.state == .listening {
+            voiceController?.cancel()
+        } else if voiceController?.state == .speaking {
+            voiceController?.stopSpeaking()
             appState.viewState = .response(text: appState.responseText)
         } else {
             onDismiss()
@@ -494,25 +414,11 @@ struct PanelContentView: View {
     }
 
     private func emergencyStop() {
-        speechManager.stopListeningImmediately()
-        speechOutputService.stopSpeaking()
+        voiceController?.cancel()
         Task {
             await taskManager.cancelActiveTask()
         }
         appState.cancelAllWork()
-    }
-
-    private func startVoiceListening() {
-        speechOutputService.stopSpeaking()
-        appState.viewState = .listening
-
-        Task {
-            await speechManager.startListening { finalTranscript in
-                Task { @MainActor in
-                    processQuery(finalTranscript)
-                }
-            }
-        }
     }
 
     private func submitTextInput() {
@@ -523,44 +429,38 @@ struct PanelContentView: View {
     }
 
     private func processQuery(_ query: String) {
-        speechManager.stopListeningImmediately()
-        speechOutputService.stopSpeaking()
+        if let vc = voiceController {
+            vc.submitTranscript(query)
+        } else {
+            appState.viewState = .thinking
+            appState.inputText = ""
+            appState.errorMessage = nil
 
-        appState.viewState = .thinking
-        appState.inputText = ""
-        appState.errorMessage = nil
+            Task {
+                let convResponse = await conversationController.handleUserInput(query)
+                let rogerResp = convResponse.rogerResponse
 
-        Task {
-            let convResponse = await conversationController.handleUserInput(query)
-            let rogerResp = convResponse.rogerResponse
+                if rogerResp.shouldDisplay {
+                    appState.responseText = rogerResp.displayText
+                }
 
-            if rogerResp.shouldDisplay {
-                appState.responseText = rogerResp.displayText
-            }
-
-            if appState.voiceOutputEnabled && rogerResp.shouldSpeak && !rogerResp.spokenText.isEmpty {
-                speakResponse(rogerResp.spokenText)
+                if appState.voiceOutputEnabled && rogerResp.shouldSpeak && !rogerResp.spokenText.isEmpty {
+                    speakResponse(rogerResp.spokenText)
+                }
             }
         }
     }
 
     private func speakResponse(_ text: String, onFinish: (() -> Void)? = nil) {
-        // If task is active and working, keep appState.viewState as .thinking so mainContent renders ThinkingView!
-        if taskManager.activeSnapshot?.state == .working {
-            appState.viewState = .thinking
+        if let vc = voiceController {
+            vc.speakResponse(text)
         } else {
-            appState.viewState = .speaking(text: text)
-        }
-
-        speechOutputService.speak(text) {
-            Task { @MainActor in
-                if self.taskManager.activeSnapshot?.state == .working {
-                    self.appState.viewState = .thinking
-                } else if case .speaking = self.appState.viewState {
-                    self.appState.viewState = .response(text: text)
-                }
-                onFinish?()
+            if taskManager.activeSnapshot?.state == .working {
+                appState.viewState = .thinking
+            } else {
+                appState.viewState = .speaking(text: text)
             }
+            onFinish?()
         }
     }
 }

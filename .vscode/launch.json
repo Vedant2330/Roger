@@ -499,6 +499,146 @@
             "target": "RogerForensicSafetyRegressionTest",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release RogerForensicSafetyRegressionTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPhaseIIATest",
+            "target": "RogerPhaseIIATest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPhaseIIATest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPhaseIIATest",
+            "target": "RogerPhaseIIATest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPhaseIIATest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPhaseIIIATest",
+            "target": "RogerPhaseIIIATest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPhaseIIIATest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPhaseIIIATest",
+            "target": "RogerPhaseIIIATest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPhaseIIIATest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPhaseIIIBTest",
+            "target": "RogerPhaseIIIBTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPhaseIIIBTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPhaseIIIBTest",
+            "target": "RogerPhaseIIIBTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPhaseIIIBTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPhaseIIICVerifyingTest",
+            "target": "RogerPhaseIIICVerifyingTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPhaseIIICVerifyingTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPhaseIIICVerifyingTest",
+            "target": "RogerPhaseIIICVerifyingTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPhaseIIICVerifyingTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPhaseIIIDPerceptionTest",
+            "target": "RogerPhaseIIIDPerceptionTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPhaseIIIDPerceptionTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPhaseIIIDPerceptionTest",
+            "target": "RogerPhaseIIIDPerceptionTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPhaseIIIDPerceptionTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerVoiceInteractionTest",
+            "target": "RogerVoiceInteractionTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerVoiceInteractionTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerVoiceInteractionTest",
+            "target": "RogerVoiceInteractionTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerVoiceInteractionTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Debug RogerPhase27MultimodalVisionTest",
+            "target": "RogerPhase27MultimodalVisionTest",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug RogerPhase27MultimodalVisionTest"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Roger}",
+            "name": "Release RogerPhase27MultimodalVisionTest",
+            "target": "RogerPhase27MultimodalVisionTest",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release RogerPhase27MultimodalVisionTest"
         }
     ]
 }

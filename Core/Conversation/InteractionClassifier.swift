@@ -17,27 +17,33 @@ public enum InteractionClassifier {
             return .normalResult
         }
 
-        let lower = trimmed.lowercased()
+        let cleaned = cleanTimeoutText(trimmed)
+        let cleanedLower = cleaned.lowercased()
+        let originalLower = trimmed.lowercased()
 
-        // 1. Timeout / Degraded execution warning check
-        if isTimeoutWarning(lower) {
-            let cleaned = cleanTimeoutText(trimmed)
-            return .completedWithWarning(warning: "Completed with a timeout", resultText: cleaned)
+        // 1. Permission checks (OS permission restrictions / denials)
+        if isPermissionRequirement(cleanedLower) || isPermissionRequirement(originalLower) {
+            let desc = cleaned.isEmpty ? trimmed : cleaned
+            return .permissionRequired(description: desc)
         }
 
-        // 2. Permission checks (OS permission restrictions / denials)
-        if isPermissionRequirement(lower) {
-            return .permissionRequired(description: trimmed)
+        // 2. Clarification checks (requests for missing information)
+        if isClarificationRequest(cleanedLower) {
+            return .clarificationRequested(prompt: cleaned)
         }
 
         // 3. Confirmation checks (requests for explicit user approval before actions)
-        if isConfirmationRequest(lower) {
-            return .confirmationRequested(prompt: trimmed)
+        if isConfirmationRequest(cleanedLower) {
+            return .confirmationRequested(prompt: cleaned)
         }
 
-        // 4. Clarification checks (requests for missing information)
-        if isClarificationRequest(lower) {
-            return .clarificationRequested(prompt: trimmed)
+        // 4. Timeout / Degraded execution warning check
+        // Only classify as timeout warning if there is NO usable result or the remaining non-annotation text is an actual timeout failure message.
+        if cleaned.isEmpty && isTimeoutWarning(originalLower) {
+            return .completedWithWarning(warning: "Completed with a timeout", resultText: trimmed)
+        }
+        if isTimeoutWarning(cleanedLower) {
+            return .completedWithWarning(warning: "Completed with a timeout", resultText: cleaned)
         }
 
         return .normalResult
@@ -57,7 +63,7 @@ public enum InteractionClassifier {
     /// Strips technical parenthetical timeout annotations like "(clarify timed out after 120s — agent will decide)".
     public static func cleanTimeoutText(_ text: String) -> String {
         var cleaned = text
-        if let regex = try? NSRegularExpression(pattern: "\\([^)]*timed\\s+out[^)]*\\)", options: [.caseInsensitive]) {
+        if let regex = try? NSRegularExpression(pattern: "\\([^)]*timed?\\s*out[^)]*\\)|\\([^)]*timeout[^)]*\\)", options: [.caseInsensitive]) {
             let range = NSRange(location: 0, length: cleaned.utf16.count)
             cleaned = regex.stringByReplacingMatches(in: cleaned, options: [], range: range, withTemplate: "")
         }
@@ -72,6 +78,10 @@ public enum InteractionClassifier {
             "access denied",
             "requires full disk access",
             "permission required",
+            "permission is required",
+            "requires permission",
+            "need permission",
+            "needs permission",
             "requires accessibility permission",
             "requires automation permission"
         ]
@@ -90,12 +100,25 @@ public enum InteractionClassifier {
             "would you like me to proceed",
             "would you like me to delete",
             "would you like me to remove",
+            "should i move",
+            "do you want me to move",
+            "would you like me to move",
             "do you confirm",
             "please confirm",
             "are you sure you want to delete",
             "are you sure you want me to"
         ]
-        return confirmationTriggers.contains { lower.contains($0) }
+        if confirmationTriggers.contains(where: { lower.contains($0) }) {
+            return true
+        }
+
+        if lower.contains("?") {
+            if lower.contains("should i ") || lower.contains("do you want me to ") || lower.contains("would you like me to ") {
+                return true
+            }
+        }
+
+        return false
     }
 
     private static func isClarificationRequest(_ lower: String) -> Bool {
@@ -112,7 +135,16 @@ public enum InteractionClassifier {
             "please specify",
             "which one",
             "which of these",
-            "do you want to use the existing folder or"
+            "do you want to use the existing folder or",
+            "what would you like to name",
+            "what name would you like",
+            "what should i name",
+            "what would you like me to call",
+            "which name would you like",
+            "what should i call",
+            "please provide a name",
+            "what name should i use",
+            "what to name"
         ]
         return clarificationTriggers.contains { lower.contains($0) }
     }

@@ -1,20 +1,34 @@
 import Carbon.HIToolbox
+import AppKit
 
-/// Registers and manages a global hotkey (Carbon Event API).
+/// Registers and manages global hotkeys (Carbon Event API for ⌥ Space, AppKit NSEvent for Push-to-Talk Option hold).
 public final class HotkeyManager {
     private var hotkeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
     private let handler: () -> Void
+    private var onOptionKeyDown: (() -> Void)?
+    private var onOptionKeyUp: (() -> Void)?
 
-    public init(handler: @escaping () -> Void) {
+    private var globalFlagsMonitor: Any?
+    private var localFlagsMonitor: Any?
+    private var isOptionPressed: Bool = false
+
+    public init(
+        handler: @escaping () -> Void,
+        onOptionKeyDown: (() -> Void)? = nil,
+        onOptionKeyUp: (() -> Void)? = nil
+    ) {
         self.handler = handler
+        self.onOptionKeyDown = onOptionKeyDown
+        self.onOptionKeyUp = onOptionKeyUp
     }
 
     deinit {
         unregisterHotkey()
+        stopMonitoringFlags()
     }
 
-    /// Register ⌥ Space as the global hotkey.
+    /// Register ⌥ Space as the global hotkey and start monitoring Option modifier flags.
     public func registerHotkey() {
         var hotkeyID = EventHotKeyID()
         hotkeyID.signature = OSType(0x52475221) // "RGR!"
@@ -28,9 +42,8 @@ public final class HotkeyManager {
             0,
             &hotkeyRef
         )
-        guard status == noErr else {
+        if status != noErr {
             print("[Roger] Failed to register hotkey: \(status)")
-            return
         }
 
         var eventSpec = EventTypeSpec(
@@ -46,15 +59,56 @@ public final class HotkeyManager {
             Unmanaged.passUnretained(self).toOpaque(),
             &eventHandlerRef
         )
-        guard status2 == noErr else {
+        if status2 != noErr {
             print("[Roger] Failed to install hotkey handler: \(status2)")
-            return
         }
+
+        startMonitoringFlags()
     }
 
     public func unregisterHotkey() {
         if let ref = hotkeyRef { UnregisterEventHotKey(ref); hotkeyRef = nil }
         if let ref = eventHandlerRef { RemoveEventHandler(ref); eventHandlerRef = nil }
+        stopMonitoringFlags()
+    }
+
+    private func startMonitoringFlags() {
+        stopMonitoringFlags()
+
+        globalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            Task { @MainActor [weak self] in
+                self?.handleFlagsChanged(event)
+            }
+        }
+
+        localFlagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            Task { @MainActor [weak self] in
+                self?.handleFlagsChanged(event)
+            }
+            return event
+        }
+    }
+
+    private func stopMonitoringFlags() {
+        if let monitor = globalFlagsMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalFlagsMonitor = nil
+        }
+        if let monitor = localFlagsMonitor {
+            NSEvent.removeMonitor(monitor)
+            localFlagsMonitor = nil
+        }
+    }
+
+    private func handleFlagsChanged(_ event: NSEvent) {
+        let optionIsDown = event.modifierFlags.contains(.option)
+        if optionIsDown && !isOptionPressed {
+            isOptionPressed = true
+            onOptionKeyDown?()
+        } else if !optionIsDown && isOptionPressed {
+            isOptionPressed = false
+            onOptionKeyUp?()
+        }
     }
 
     fileprivate func invoke() {

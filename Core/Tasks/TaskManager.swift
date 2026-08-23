@@ -23,6 +23,10 @@ public final class TaskManager {
         self.hermesService = hermesService
     }
 
+    public func setActiveSessionForTesting(_ session: TaskSession) {
+        self.activeSession = session
+    }
+
     /// Starts a new Roger-owned conversational task.
     /// If an active task is running, it is cancelled before starting the new task.
     @discardableResult

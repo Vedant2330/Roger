@@ -8,19 +8,27 @@ public final class PanelManager: NSObject, NSWindowDelegate {
     private let hermesService: HermesService
     private let taskManager: TaskManager
     private let conversationController: ConversationController
+    private let voiceController: VoiceInteractionController?
     private var panel: NSPanel?
 
     public init(
         appState: AppState,
         hermesService: HermesService,
         taskManager: TaskManager? = nil,
-        conversationController: ConversationController? = nil
+        conversationController: ConversationController? = nil,
+        voiceController: VoiceInteractionController? = nil
     ) {
         self.appState = appState
         self.hermesService = hermesService
         let tm = taskManager ?? TaskManager(hermesService: hermesService)
         self.taskManager = tm
-        self.conversationController = conversationController ?? ConversationController(taskManager: tm)
+        let cc = conversationController ?? ConversationController(taskManager: tm)
+        self.conversationController = cc
+        self.voiceController = voiceController ?? VoiceInteractionController(
+            appState: appState,
+            conversationController: cc,
+            taskManager: tm
+        )
         super.init()
         Task { await hermesService.checkAvailability() }
         setupPanel()
@@ -30,16 +38,14 @@ public final class PanelManager: NSObject, NSWindowDelegate {
         guard let panel else { return }
 
         if panel.isVisible {
-            // Conversational Interruption: If currently processing/speaking, stop current work and re-listen
+            // Conversational Interruption: If currently processing/speaking, stop current work and return to idle
             if appState.isSpeaking || appState.isProcessing {
                 Task {
                     await hermesService.cancelCurrentRequest()
                 }
+                voiceController?.cancel()
                 appState.showPanel()
                 appState.viewState = .idle
-                if appState.mode == .voice {
-                    appState.viewState = .listening
-                }
             } else {
                 hidePanel()
             }
@@ -122,6 +128,7 @@ public final class PanelManager: NSObject, NSWindowDelegate {
                 hermesService: hermesService,
                 taskManager: taskManager,
                 conversationController: conversationController,
+                voiceController: voiceController,
                 onDismiss: { [weak self] in self?.hidePanel() },
                 onResize: { [weak self] newSize in self?.updatePanelSize(newSize) }
             )

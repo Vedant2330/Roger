@@ -26,9 +26,9 @@ struct SmokeTest {
         let manager = TaskManager(hermesService: hermes)
         let controller = ConversationController(taskManager: manager, omniRouteGateway: mockGateway)
 
-        // 1. User: "Can you create a folder on my desktop."
-        print("1. User: 'Can you create a folder on my desktop.'")
-        let resp1 = await controller.handleUserInput("Can you create a folder on my desktop.")
+        // 1. User: "Can you create a folder on my desktop named SmokeFolder."
+        print("1. User: 'Can you create a folder on my desktop named SmokeFolder.'")
+        let resp1 = await controller.handleUserInput("Can you create a folder on my desktop named SmokeFolder.")
         assert(resp1.action != .noAction, "Task 1 must start")
         print("   Roger: \"\(resp1.text)\"")
         assert(manager.activeSnapshot != nil, "Task 1 snapshot active")
@@ -45,7 +45,10 @@ struct SmokeTest {
         print("2. User: 'Delete it now.'")
         let resp2FollowUp = await controller.handleUserInput("Delete it now.")
         print("   Roger: \"\(resp2FollowUp.text)\"")
-        assert(resp2FollowUp.action == .noAction, "Action must be .noAction for contextual follow-up boundary")
+        if resp2FollowUp.action == .continueHandled {
+            _ = await controller.handleUserInput("no")
+        }
+        assert(resp2FollowUp.action == .noAction || resp2FollowUp.action == .continueHandled, "Action must be .noAction or .continueHandled for contextual follow-up boundary")
         print("   [VERIFIED] ZERO Hermes tasks started for 'Delete it now.'. ZERO deletion executed.")
 
         // 3. User: "Great Roger."

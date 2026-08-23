@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hermesService: HermesService?
     private var taskManager: TaskManager?
     private var conversationController: ConversationController?
+    private var voiceController: VoiceInteractionController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Dock-less menu bar app
@@ -24,15 +25,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = ConversationController(taskManager: manager)
         self.conversationController = controller
 
+        let vController = VoiceInteractionController(
+            appState: appState,
+            conversationController: controller,
+            taskManager: manager
+        )
+        self.voiceController = vController
+
         panelManager = PanelManager(
             appState: appState,
             hermesService: service,
             taskManager: manager,
-            conversationController: controller
+            conversationController: controller,
+            voiceController: vController
         )
-        hotkeyManager = HotkeyManager { [weak self] in
-            self?.panelManager?.togglePanel()
+
+        vController.onPresentUI = { [weak self] in
+            self?.panelManager?.showPanel()
         }
+
+        hotkeyManager = HotkeyManager(
+            handler: { [weak self] in
+                self?.voiceController?.handleOptionSpace()
+            },
+            onOptionKeyDown: { [weak self] in
+                self?.voiceController?.handleOptionKeyDown()
+            },
+            onOptionKeyUp: { [weak self] in
+                self?.voiceController?.handleOptionKeyUp()
+            }
+        )
         hotkeyManager?.registerHotkey()
     }
 

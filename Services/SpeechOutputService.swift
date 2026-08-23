@@ -20,9 +20,13 @@ public final class SpeechOutputService {
         self.fallbackProvider = fallbackProvider ?? AppleSpeechProvider()
     }
 
+    public func setActiveGenerationId(_ id: UUID) {
+        self.activeGenerationId = id
+    }
+
     /// Speak a response string, trying local Kokoro first and falling back to Apple TTS automatically on any failure.
-    public func speak(_ text: String, onFinish: (@Sendable () -> Void)? = nil) {
-        let generation = UUID()
+    public func speak(_ text: String, generationId: UUID = UUID(), onFinish: (@Sendable () -> Void)? = nil) {
+        let generation = generationId
         activeGenerationId = generation
 
         let cleaned = SpeechSynthesizerManager.cleanTextForSpeech(text)
@@ -36,24 +40,36 @@ public final class SpeechOutputService {
         activeProviderName = primaryProvider.name
 
         print("[TTS] Provider: \(primaryProvider.name)")
-        print("[TTS] Request started")
+        print("[TTS] Request started for generation \(generation.uuidString.prefix(8))")
 
         let fallback = fallbackProvider
 
         Task {
+            guard self.activeGenerationId == generation else {
+                print("[TTS] Request for generation \(generation.uuidString.prefix(8)) discarded before provider invocation")
+                return
+            }
+
             // Try primary provider (Kokoro)
             do {
                 try await primaryProvider.speak(cleaned) { [weak self] in
                     Task { @MainActor [weak self] in
-                        guard let self, self.activeGenerationId == generation else { return }
+                        guard let self, self.activeGenerationId == generation else {
+                            print("[TTS] Playback completion for generation \(generation.uuidString.prefix(8)) ignored (stale)")
+                            return
+                        }
                         print("[TTS] Playback completed")
                         self.isSpeaking = false
                         self.currentText = ""
+                        self.activeGenerationId = UUID()
                         onFinish?()
                     }
                 }
             } catch {
-                guard activeGenerationId == generation else { return }
+                guard self.activeGenerationId == generation else {
+                    print("[TTS] Primary provider error for stale generation \(generation.uuidString.prefix(8)) ignored")
+                    return
+                }
                 print("[TTS] \(primaryProvider.name) failed: \(error.localizedDescription)")
                 print("[TTS] Falling back to \(fallback.name)")
 
@@ -62,15 +78,19 @@ public final class SpeechOutputService {
                 do {
                     try await fallback.speak(cleaned) { [weak self] in
                         Task { @MainActor [weak self] in
-                            guard let self, self.activeGenerationId == generation else { return }
+                            guard let self, self.activeGenerationId == generation else {
+                                print("[TTS] Fallback playback completion for generation \(generation.uuidString.prefix(8)) ignored (stale)")
+                                return
+                            }
                             print("[TTS] Fallback playback completed")
                             self.isSpeaking = false
                             self.currentText = ""
+                            self.activeGenerationId = UUID()
                             onFinish?()
                         }
                     }
                 } catch {
-                    guard activeGenerationId == generation else { return }
+                    guard self.activeGenerationId == generation else { return }
                     print("[TTS] Fallback provider error: \(error.localizedDescription)")
                     self.isSpeaking = false
                     self.currentText = ""

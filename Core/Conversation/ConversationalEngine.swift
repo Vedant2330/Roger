@@ -5,9 +5,14 @@ import Foundation
 @MainActor
 public final class ConversationalEngine {
     public let omniRouteGateway: OmniRouteGateway
+    public let turnPlanner: TurnPlanner
 
-    public init(omniRouteGateway: OmniRouteGateway = DefaultOmniRouteGateway()) {
+    public init(
+        omniRouteGateway: OmniRouteGateway = DefaultOmniRouteGateway(),
+        turnPlanner: TurnPlanner = TurnPlanner()
+    ) {
         self.omniRouteGateway = omniRouteGateway
+        self.turnPlanner = turnPlanner
     }
 
     /// Synchronous deterministic fast path evaluation (<1ms execution).
@@ -91,6 +96,12 @@ public final class ConversationalEngine {
         // 1. Fast deterministic safety check
         if let fastOutcome = resolveTurnFastPath(input: trimmed, activeSnapshot: activeSnapshot) {
             return fastOutcome
+        }
+
+        // 2. Structural TurnPlanner check for compound turns
+        let plan = turnPlanner.planTurn(trimmed)
+        if plan.isCompound {
+            return .compoundPlan(plan: plan)
         }
 
         // 2. Build context-ready ConversationRequest for OmniRoute

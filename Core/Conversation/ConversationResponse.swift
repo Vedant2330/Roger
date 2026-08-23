@@ -28,23 +28,29 @@ public struct ConversationResponse: Equatable, Sendable {
     /// Snapshot of the active task after processing, if applicable.
     public let snapshot: TaskSnapshot?
 
+    /// Optional developer routing trace recording decision metadata for Phase II-A observability.
+    public let routingTrace: RoutingTrace?
+
     public init(
         rogerResponse: RogerResponse,
         intent: ConversationIntent,
         action: Action,
-        snapshot: TaskSnapshot? = nil
+        snapshot: TaskSnapshot? = nil,
+        routingTrace: RoutingTrace? = nil
     ) {
         self.rogerResponse = rogerResponse
         self.intent = intent
         self.action = action
         self.snapshot = snapshot
+        self.routingTrace = routingTrace
     }
 
     public init(
         text: String,
         intent: ConversationIntent,
         action: Action,
-        snapshot: TaskSnapshot? = nil
+        snapshot: TaskSnapshot? = nil,
+        routingTrace: RoutingTrace? = nil
     ) {
         let resp = RogerResponse(
             spokenText: text,
@@ -52,6 +58,6 @@ public struct ConversationResponse: Equatable, Sendable {
             responseType: .conversational,
             followUpContext: snapshot
         )
-        self.init(rogerResponse: resp, intent: intent, action: action, snapshot: snapshot)
+        self.init(rogerResponse: resp, intent: intent, action: action, snapshot: snapshot, routingTrace: routingTrace)
     }
 }

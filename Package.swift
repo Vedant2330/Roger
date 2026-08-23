@@ -26,7 +26,15 @@ let products: [Product] = [
     .executable(name: "RogerResponseComposerTest", targets: ["RogerResponseComposerTest"]),
     .executable(name: "RogerActionPolicyTest", targets: ["RogerActionPolicyTest"]),
     .executable(name: "RogerConfirmationAuditTest", targets: ["RogerConfirmationAuditTest"]),
-    .executable(name: "RogerForensicSafetyRegressionTest", targets: ["RogerForensicSafetyRegressionTest"])
+    .executable(name: "RogerForensicSafetyRegressionTest", targets: ["RogerForensicSafetyRegressionTest"]),
+    .executable(name: "RogerPhaseIIATest", targets: ["RogerPhaseIIATest"]),
+    .executable(name: "RogerPhaseIIIATest", targets: ["RogerPhaseIIIATest"]),
+    .executable(name: "RogerPhaseIIIBTest", targets: ["RogerPhaseIIIBTest"]),
+    .executable(name: "RogerPhaseIIICVerifyingTest", targets: ["RogerPhaseIIICVerifyingTest"]),
+    .executable(name: "RogerPhaseIIIDPerceptionTest", targets: ["RogerPhaseIIIDPerceptionTest"]),
+    .executable(name: "RogerVoiceInteractionTest", targets: ["RogerVoiceInteractionTest"]),
+    .executable(name: "RogerPhase27MultimodalVisionTest", targets: ["RogerPhase27MultimodalVisionTest"]),
+    .executable(name: "RogerPhase28HardeningTest", targets: ["RogerPhase28HardeningTest"])
 ]
 
 let allTestFiles = [
@@ -53,11 +61,23 @@ let allTestFiles = [
     "ResponseComposerTests.swift",
     "ActionPolicyTests.swift",
     "ConfirmationAuditTest.swift",
-    "ForensicSafetyRegressionTests.swift"
+    "ForensicSafetyRegressionTests.swift",
+    "PhaseIIATests.swift",
+    "PhaseIIIATests.swift",
+    "PhaseIIIBTests.swift",
+    "PhaseIIICVerifyingTests.swift",
+    "PhaseIIIDPerceptionTests.swift",
+    "VoiceInteractionTests.swift",
+    "Phase27MultimodalVisionTests.swift",
+    "Phase28HardeningTests.swift"
 ]
 
+let excludesMap: [String: [String]] = Dictionary(uniqueKeysWithValues: allTestFiles.map { keeper in
+    (keeper, allTestFiles.filter { $0 != keeper })
+})
+
 func excludesExcept(_ keeper: String) -> [String] {
-    allTestFiles.filter { $0 != keeper }
+    excludesMap[keeper] ?? []
 }
 
 let targets: [Target] = [
@@ -79,7 +99,13 @@ let targets: [Target] = [
             "App",
             "UI",
             "Tests",
-            "Hermes/kokoro_worker.py"
+            "Hermes/kokoro_worker.py",
+            ".venv-kokoro",
+            ".kokoro-voices",
+            "ROGER_PHASE_II_A_ARCHITECTURAL_AUDIT.md",
+            "ROGER_PHASE_III_ARCHITECTURAL_PLANNING_REVIEW.md",
+            "ROGER_PHASE_III_C_LIVE_FAILURE_FORENSIC_AUDIT.md",
+            "ROGER_PHASE_III_PRE_IMPLEMENTATION_AUDIT.md"
         ],
         sources: [
             "Core",
@@ -112,7 +138,13 @@ let targets: [Target] = [
             "Hermes",
             "Hotkey",
             "Services",
-            "Tests"
+            "Tests",
+            ".venv-kokoro",
+            ".kokoro-voices",
+            "ROGER_PHASE_II_A_ARCHITECTURAL_AUDIT.md",
+            "ROGER_PHASE_III_ARCHITECTURAL_PLANNING_REVIEW.md",
+            "ROGER_PHASE_III_C_LIVE_FAILURE_FORENSIC_AUDIT.md",
+            "ROGER_PHASE_III_PRE_IMPLEMENTATION_AUDIT.md"
         ],
         sources: [
             "Roger",
@@ -287,6 +319,62 @@ let targets: [Target] = [
         path: "Tests",
         exclude: excludesExcept("ForensicSafetyRegressionTests.swift"),
         sources: ["ForensicSafetyRegressionTests.swift"]
+    ),
+    .executableTarget(
+        name: "RogerPhaseIIATest",
+        dependencies: ["RogerCore"],
+        path: "Tests",
+        exclude: excludesExcept("PhaseIIATests.swift"),
+        sources: ["PhaseIIATests.swift"]
+    ),
+    .executableTarget(
+        name: "RogerPhaseIIIATest",
+        dependencies: ["RogerCore"],
+        path: "Tests",
+        exclude: excludesExcept("PhaseIIIATests.swift"),
+        sources: ["PhaseIIIATests.swift"]
+    ),
+    .executableTarget(
+        name: "RogerPhaseIIIBTest",
+        dependencies: ["RogerCore"],
+        path: "Tests",
+        exclude: excludesExcept("PhaseIIIBTests.swift"),
+        sources: ["PhaseIIIBTests.swift"]
+    ),
+    .executableTarget(
+        name: "RogerPhaseIIICVerifyingTest",
+        dependencies: ["RogerCore"],
+        path: "Tests",
+        exclude: excludesExcept("PhaseIIICVerifyingTests.swift"),
+        sources: ["PhaseIIICVerifyingTests.swift"]
+    ),
+    .executableTarget(
+        name: "RogerPhaseIIIDPerceptionTest",
+        dependencies: ["RogerCore"],
+        path: "Tests",
+        exclude: excludesExcept("PhaseIIIDPerceptionTests.swift"),
+        sources: ["PhaseIIIDPerceptionTests.swift"]
+    ),
+    .executableTarget(
+        name: "RogerVoiceInteractionTest",
+        dependencies: ["RogerCore"],
+        path: "Tests",
+        exclude: excludesExcept("VoiceInteractionTests.swift"),
+        sources: ["VoiceInteractionTests.swift"]
+    ),
+    .executableTarget(
+        name: "RogerPhase27MultimodalVisionTest",
+        dependencies: ["RogerCore"],
+        path: "Tests",
+        exclude: excludesExcept("Phase27MultimodalVisionTests.swift"),
+        sources: ["Phase27MultimodalVisionTests.swift"]
+    ),
+    .executableTarget(
+        name: "RogerPhase28HardeningTest",
+        dependencies: ["RogerCore"],
+        path: "Tests",
+        exclude: excludesExcept("Phase28HardeningTests.swift"),
+        sources: ["Phase28HardeningTests.swift"]
     )
 ]
 

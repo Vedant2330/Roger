@@ -210,7 +210,7 @@ public final class DefaultOmniRouteGateway: OmniRouteGateway, @unchecked Sendabl
         apiURL: URL? = nil,
         apiKey: String? = nil,
         modelName: String? = nil,
-        timeoutInterval: TimeInterval = 12.0
+        timeoutInterval: TimeInterval = 20.0
     ) {
         self.apiURL = Self.resolveBaseURL(overrideURL: apiURL)
         self.apiKey = Self.resolveAPIKey(overrideKey: apiKey)
@@ -264,7 +264,8 @@ public final class DefaultOmniRouteGateway: OmniRouteGateway, @unchecked Sendabl
         2. Questions, technical queries ("Why PostgreSQL?", "Explain Docker") -> intent: "generalKnowledge", proposedAction: null.
         3. Action requests ("Create a folder on my desktop", "Organize my screenshots") -> intent: "executionTaskProposal", proposedAction: {"type": "taskExecution", "goal": "..."}.
         4. Referent follow-ups ("Delete it now", "Fix that") -> intent: "contextualFollowUp", proposedAction: null (unless resolving pending interaction).
-        5. NEVER generate taskID, sessionID, generationID, process handles, or shell commands.
+        5. Screen inspection / visual queries ("What's on my screen?", "Read my screen", "Inspect screen") -> intent: "executionTaskProposal", proposedAction: {"type": "visualInspection", "prompt": "..."}.
+        6. NEVER generate taskID, sessionID, generationID, process handles, or shell commands.
         """
 
         var messagesList: [[String: String]] = [
@@ -341,7 +342,7 @@ public final class DefaultOmniRouteGateway: OmniRouteGateway, @unchecked Sendabl
         if let envURLString = env["OMNIROUTE_BASE_URL"] ?? env["OMNIROUTE_URL"], !envURLString.isEmpty, let envURL = URL(string: envURLString) {
             return normalizeURL(envURL)
         }
-        return URL(string: "http://localhost:20128/v1/chat/completions")!
+        return URL(string: "http://127.0.0.1:20128/v1/chat/completions")!
     }
 
     public static func resolveModelName(overrideModel: String? = nil) -> String {

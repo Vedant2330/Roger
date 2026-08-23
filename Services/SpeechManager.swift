@@ -2,7 +2,7 @@ import Foundation
 import Speech
 import AVFoundation
 
-/// Manages native macOS speech-to-text recognition and audio metering with structured session lifecycle tracking.
+/// Manages native macOS speech-to-text recognition segments and audio metering with structured lifecycle tracking.
 @Observable
 @MainActor
 public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
@@ -11,6 +11,11 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
     public private(set) var isListening: Bool = false
     public private(set) var isAuthorized: Bool = false
     public private(set) var permissionError: String?
+    public private(set) var isTestingMode: Bool = false
+
+    public var onSegmentComplete: ((String) -> Void)?
+    public var onPartialTranscript: ((String) -> Void)?
+    public var silenceTimeoutSeconds: Double = 1.4
 
     private var speechRecognizer: SFSpeechRecognizer?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -21,6 +26,7 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
     private var fallbackTimer: Timer?
     private var onFinalTranscript: ((String) -> Void)?
     private var activeGenerationId = UUID()
+    private var activeSegmentId = UUID()
     private var sessionCounter: Int = 0
     private var currentSessionTag: String = ""
 
@@ -29,8 +35,20 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
 
     public override init() {
         super.init()
-        self.speechRecognizer = SFSpeechRecognizer(locale: Locale.current)
-        self.speechRecognizer?.delegate = self
+    }
+
+    private func getSpeechRecognizer() -> SFSpeechRecognizer? {
+        if speechRecognizer == nil {
+            speechRecognizer = SFSpeechRecognizer(locale: Locale.current)
+            speechRecognizer?.delegate = self
+        }
+        return speechRecognizer
+    }
+
+    public func setAuthorizedForTesting(_ authorized: Bool = true) {
+        self.isAuthorized = authorized
+        self.permissionError = nil
+        self.isTestingMode = authorized
     }
 
     // MARK: - Permission Setup
@@ -67,7 +85,16 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
 
     // MARK: - Listening Lifecycle
 
-    public func startListening(onFinalTranscript: @escaping (String) -> Void) async {
+    public func startListening(onFinalTranscript: @escaping (String) -> Void) {
+        self.onSegmentComplete = nil
+        self.onPartialTranscript = nil
+        startListeningSession(onFinalTranscript: onFinalTranscript, onSegmentComplete: nil)
+    }
+
+    public func startListeningSession(
+        onFinalTranscript: ((String) -> Void)? = nil,
+        onSegmentComplete: ((String) -> Void)? = nil
+    ) {
         stopListeningImmediately()
 
         sessionCounter += 1
@@ -75,107 +102,104 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
         currentSessionTag = sessionTag
         print("\(sessionTag) session created")
 
-        if !isAuthorized {
-            print("\(sessionTag) requesting permissions")
-            let ok = await requestPermissions()
-            guard ok else {
-                print("\(sessionTag) permissions denied or failed")
-                return
-            }
-        }
-
-        guard let recognizer = speechRecognizer, recognizer.isAvailable else {
-            permissionError = "Speech recognition is temporarily unavailable."
-            print("\(sessionTag) speech recognizer unavailable")
-            return
-        }
-
         let genId = UUID()
         self.activeGenerationId = genId
+        self.activeSegmentId = UUID()
         self.onFinalTranscript = onFinalTranscript
+        if let onSegmentComplete {
+            self.onSegmentComplete = onSegmentComplete
+        }
         self.transcript = ""
         self.latestValidPartialTranscript = ""
         self.audioLevel = 0.0
 
-        print("\(sessionTag) microphone starting")
-        let inputNode = audioEngine.inputNode
+        if isTestingMode {
+            isListening = true
+            print("\(sessionTag) starting mock listening session (testing mode)")
+            return
+        }
 
-        // Unconditionally remove any stale tap on bus 0 before configuring a new one
-        inputNode.removeTap(onBus: 0)
+        Task {
+            if !isAuthorized {
+                print("\(sessionTag) requesting permissions")
+                let ok = await requestPermissions()
+                guard ok else {
+                    print("\(sessionTag) permissions denied or failed")
+                    return
+                }
+            }
 
-        // Verify valid input format to prevent 0 Hz / 0 channels crash on macOS
-        let busFormat = inputNode.inputFormat(forBus: 0)
-        let format: AVAudioFormat
-        if busFormat.sampleRate > 0 && busFormat.channelCount > 0 {
-            format = busFormat
-        } else {
-            guard let fallback = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44100, channels: 1, interleaved: false) else {
-                permissionError = "Invalid audio input format."
-                print("\(sessionTag) invalid input format fallback failed")
+            guard let recognizer = self.getSpeechRecognizer(), recognizer.isAvailable else {
+                self.permissionError = "Speech recognition is temporarily unavailable."
+                print("\(sessionTag) speech recognizer unavailable")
                 return
             }
-            format = fallback
-        }
 
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        self.recognitionRequest = request
+            print("\(sessionTag) microphone starting")
+            let inputNode = self.audioEngine.inputNode
+            inputNode.removeTap(onBus: 0)
 
-        request.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition {
-            request.requiresOnDeviceRecognition = true
-        }
-
-        print("\(sessionTag) recognition task starting")
-        recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            Task { @MainActor [weak self] in
-                guard let self, self.activeGenerationId == genId, self.isListening else { return }
-
-                if let result {
-                    let rawText = result.bestTranscription.formattedString
-                    let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-
-                    if !trimmed.isEmpty {
-                        self.latestValidPartialTranscript = trimmed
-                        if self.transcript != trimmed {
-                            self.transcript = trimmed
-                            print("\(sessionTag) transcript partial: \"\(trimmed)\"")
-                        }
-                    }
-
-                    self.resetSilenceTimer(for: genId, tag: sessionTag)
-
-                    if result.isFinal {
-                        print("\(sessionTag) recognition final result received: \"\(trimmed)\"")
-                        self.finishSpeechAndSubmit(for: genId, finalResultText: trimmed, tag: sessionTag)
-                    }
+            let busFormat = inputNode.inputFormat(forBus: 0)
+            let format: AVAudioFormat
+            if busFormat.sampleRate > 0 && busFormat.channelCount > 0 {
+                format = busFormat
+            } else {
+                guard let fallback = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 44100, channels: 1, interleaved: false) else {
+                    self.permissionError = "Invalid audio input format."
+                    print("\(sessionTag) invalid input format fallback failed")
+                    return
                 }
+                format = fallback
+            }
 
-                if let error {
-                    print("\(sessionTag) recognition error: \(error.localizedDescription)")
-                    self.finishSpeechAndSubmit(for: genId, finalResultText: nil, tag: sessionTag)
+            self.setupRecognitionTask(for: genId, segmentId: self.activeSegmentId, recognizer: recognizer, sessionTag: sessionTag)
+
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+                let level = Self.calculateAudioLevel(from: buffer)
+                Task { @MainActor [weak self] in
+                    guard let self, self.activeGenerationId == genId else { return }
+                    self.audioLevel = level
                 }
+                self?.recognitionRequest?.append(buffer)
+            }
+
+            do {
+                self.audioEngine.prepare()
+                try self.audioEngine.start()
+                self.isListening = true
+                print("\(sessionTag) audio engine started & listening active")
+            } catch {
+                print("\(sessionTag) could not start audio engine: \(error.localizedDescription)")
+                self.permissionError = "Could not start audio engine: \(error.localizedDescription)"
+                self.stopListeningImmediately()
             }
         }
+    }
 
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            let level = Self.calculateAudioLevel(from: buffer)
-            Task { @MainActor [weak self] in
-                guard let self, self.activeGenerationId == genId else { return }
-                self.audioLevel = level
-            }
-            request.append(buffer)
+    /// Transparently restarts a new recognition segment within the active logical PTT session.
+    public func restartRecognitionSegment() {
+        guard isListening else { return }
+
+        let genId = activeGenerationId
+        let newSegmentId = UUID()
+        self.activeSegmentId = newSegmentId
+        self.transcript = ""
+        self.latestValidPartialTranscript = ""
+
+        let tag = currentSessionTag.isEmpty ? "[Voice]" : currentSessionTag
+        print("\(tag) restarting recognition segment within active PTT session")
+
+        if isTestingMode {
+            return
         }
 
-        do {
-            audioEngine.prepare()
-            try audioEngine.start()
-            isListening = true
-            print("\(sessionTag) audio engine started & listening active")
-        } catch {
-            print("\(sessionTag) could not start audio engine: \(error.localizedDescription)")
-            permissionError = "Could not start audio engine: \(error.localizedDescription)"
-            stopListeningImmediately()
-        }
+        guard let recognizer = getSpeechRecognizer(), recognizer.isAvailable else { return }
+
+        recognitionRequest?.endAudio()
+        recognitionTask?.cancel()
+        recognitionTask = nil
+
+        setupRecognitionTask(for: genId, segmentId: newSegmentId, recognizer: recognizer, sessionTag: tag)
     }
 
     public func stopListeningAndSubmit() {
@@ -190,7 +214,6 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
         audioEngine.inputNode.removeTap(onBus: 0)
         recognitionRequest?.endAudio()
 
-        // macOS 0.4s fallback timer as per swiftui-expert macos-audio-concurrency guidelines
         fallbackTimer?.invalidate()
         fallbackTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -200,7 +223,6 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
     }
 
     public func stopListeningImmediately() {
-        // Only log and execute cleanup if active listening or audio resources are present
         guard isListening || audioEngine.isRunning || recognitionTask != nil || silenceTimer != nil || fallbackTimer != nil else {
             return
         }
@@ -209,12 +231,12 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
         print("\(tag) session invalidated & cleaning up")
 
         activeGenerationId = UUID()
+        activeSegmentId = UUID()
         silenceTimer?.invalidate()
         silenceTimer = nil
         fallbackTimer?.invalidate()
         fallbackTimer = nil
 
-        // Unconditionally remove tap and stop audio engine
         audioEngine.inputNode.removeTap(onBus: 0)
         if audioEngine.isRunning {
             audioEngine.stop()
@@ -235,15 +257,83 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
 
     // MARK: - Private Helpers
 
-    private func resetSilenceTimer(for generation: UUID, tag: String) {
-        silenceTimer?.invalidate()
-        // Auto-submit after 1.4 seconds of continuous silence after speech
-        silenceTimer = Timer.scheduledTimer(withTimeInterval: 1.4, repeats: false) { [weak self] _ in
+    private func setupRecognitionTask(for genId: UUID, segmentId: UUID, recognizer: SFSpeechRecognizer, sessionTag: String) {
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        self.recognitionRequest = request
+        request.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition {
+            request.requiresOnDeviceRecognition = true
+        }
+
+        print("\(sessionTag) recognition task starting")
+        recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
             Task { @MainActor [weak self] in
-                guard let self, self.activeGenerationId == generation, self.isListening else { return }
-                print("\(tag) silence detected (1.4s threshold)")
-                self.stopListeningAndSubmit()
+                guard let self, self.activeGenerationId == genId, self.activeSegmentId == segmentId, self.isListening else { return }
+
+                if let result {
+                    let rawText = result.bestTranscription.formattedString
+                    let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+
+                    if !trimmed.isEmpty {
+                        self.latestValidPartialTranscript = trimmed
+                        if self.transcript != trimmed {
+                            self.transcript = trimmed
+                            print("\(sessionTag) transcript partial: \"\(trimmed)\"")
+                            self.onPartialTranscript?(trimmed)
+                        }
+                    }
+
+                    self.resetSilenceTimer(for: genId, segmentId: segmentId, tag: sessionTag)
+
+                    if result.isFinal {
+                        print("\(sessionTag) recognition final result received: \"\(trimmed)\"")
+                        self.completeSegment(for: genId, segmentId: segmentId, text: trimmed, tag: sessionTag)
+                    }
+                }
+
+                if let error {
+                    print("\(sessionTag) recognition error: \(error.localizedDescription)")
+                    self.completeSegment(for: genId, segmentId: segmentId, text: nil, tag: sessionTag)
+                }
             }
+        }
+    }
+
+    private func resetSilenceTimer(for generation: UUID, segmentId: UUID, tag: String) {
+        silenceTimer?.invalidate()
+        let timeout = max(0.5, silenceTimeoutSeconds)
+        silenceTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.activeGenerationId == generation, self.activeSegmentId == segmentId, self.isListening else { return }
+                print("\(tag) silence detected (\(timeout)s threshold)")
+                self.completeSegment(for: generation, segmentId: segmentId, text: nil, tag: tag)
+            }
+        }
+    }
+
+    private func completeSegment(for generation: UUID, segmentId: UUID, text: String?, tag: String) {
+        guard activeGenerationId == generation, activeSegmentId == segmentId else { return }
+
+        // Invalidate segmentId so duplicate callbacks (e.g. final result + silence timer) cannot commit twice
+        self.activeSegmentId = UUID()
+        silenceTimer?.invalidate()
+        silenceTimer = nil
+
+        let trimmedFinal = (text ?? transcript).trimmingCharacters(in: .whitespacesAndNewlines)
+        let selectedSegmentText: String
+        if !trimmedFinal.isEmpty {
+            selectedSegmentText = trimmedFinal
+        } else if !latestValidPartialTranscript.isEmpty {
+            selectedSegmentText = latestValidPartialTranscript
+        } else {
+            selectedSegmentText = ""
+        }
+
+        if let onSegmentComplete {
+            print("\(tag) recognition segment completed: \"\(selectedSegmentText)\"")
+            onSegmentComplete(selectedSegmentText)
+        } else {
+            finishSpeechAndSubmit(for: generation, finalResultText: selectedSegmentText, tag: tag)
         }
     }
 
@@ -259,10 +349,8 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
         } else if !latestValidPartialTranscript.isEmpty {
             selectedTranscript = latestValidPartialTranscript
             print("\(tag) final recognition transcript empty; preserving latest partial")
-            print("\(tag) selected transcript: \"\(selectedTranscript)\"")
         } else {
             selectedTranscript = ""
-            print("\(tag) final and partial transcripts empty")
         }
 
         let callback = onFinalTranscript
@@ -274,7 +362,6 @@ public final class SpeechManager: NSObject, SFSpeechRecognizerDelegate {
         }
     }
 
-    /// Calculate Float32 RMS audio level scaled x35 for dynamic SwiftUI waveform rendering.
     private static func calculateAudioLevel(from buffer: AVAudioPCMBuffer) -> Float {
         guard let channelData = buffer.floatChannelData?[0] else { return 0.0 }
         let channelDataValue = UnsafeBufferPointer(start: channelData, count: Int(buffer.frameLength))

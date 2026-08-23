@@ -394,7 +394,10 @@ struct PhaseFIntegrationTestRunner {
         let manager = TaskManager(hermesService: hermes)
 
         await manager.startTask(request: "Clarify query")
-        try? await Task.sleep(nanoseconds: 500_000_000)
+        for _ in 0..<20 {
+            if manager.activeSnapshot?.state == .waitingForClarification { break }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
 
         assert(manager.activeSnapshot?.state == .waitingForClarification, "State waitingForClarification")
         assert(manager.activeSnapshot?.clarificationPrompt?.contains("Which folder") == true, "Prompt available for UI")

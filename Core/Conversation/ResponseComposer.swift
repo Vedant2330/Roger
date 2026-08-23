@@ -413,11 +413,6 @@ public struct ResponseComposer: Sendable {
         sentence = sentence.replacingOccurrences(of: #"\.\s*\."#, with: ".", options: .regularExpression)
         sentence = sentence.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
 
-        // 11. If spoken summary is very long (> 220 chars), condense multi-sentence dumps into natural Roger speech
-        if sentence.count > 220 {
-            sentence = condenseLongSpokenText(sentence)
-        }
-
         return sentence.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -486,7 +481,7 @@ public struct ResponseComposer: Sendable {
 
     /// Strips sensitive identifiers, bearer tokens, API keys, internal implementation details, raw UUIDs, and internal absolute paths while preserving target display names.
     public static func sanitize(_ text: String) -> String {
-        var clean = text
+        var clean = InteractionClassifier.cleanTimeoutText(text)
 
         // 1. Remove parenthesized absolute Unix paths (e.g. "(/Volumes/...)" or "(/Users/...)")
         clean = clean.replacingOccurrences(

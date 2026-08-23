@@ -45,6 +45,9 @@ public enum TurnOutcome: Equatable, Sendable {
     /// Structured OmniRoute decision returned from the semantic understanding layer.
     case omniRouteDecision(decision: ConversationDecision)
 
+    /// Decomposed compound turn plan containing multiple intent items.
+    case compoundPlan(plan: TurnPlan)
+
     /// Graceful fallback outcome when OmniRoute gateway fails, times out, or is unreachable.
     case omniRouteFallback(errorText: String)
 
